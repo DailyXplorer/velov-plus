@@ -56,6 +56,7 @@ These are the owner's product rules. They apply to the web app and the iOS app (
 - Every tab opens scrolled to the top (tab click, browser back/forward). Never rebuild a tab on switch: every page stays mounted (hidden/opacity, or a persistent map host) so the Leaflet map and its pins are created once; scroll with `window.scrollTo`. Rebuilding recreates hundreds of pins and freezes on every switch.
 - Sidebar (desktop): the « Vélo’v+ » wordmark sits above the tabs and « Se déconnecter » is a full navigation row at the bottom. The header shows « Mis à jour à HH:MM » under the page title.
 - Overview on phone: the map comes first, then the metric cards. The skeleton follows the same order.
+- At 400 % zoom or on a phone in landscape (≤ 620 px wide and ≤ 480 px tall), the Stations map keeps 320 px, the page scrolls and the tab bar leaves its fixed position.
 - Desktop header: the page title's cap height starts on the same line as the top of the first sidebar tab pill (`.app-header` padding-top 29px / bottom 43px against the sidebar's 36px). Keep them aligned on every tab; measure with `getBoundingClientRect` and canvas font metrics, not by eye.
 - Stat figures never float on the page: big numbers (Points Solde / Total gagné) sit in equal cards on the same surface and grid as the blocks around them (mist background, radius 16, side by side, full width), pill on top, number below.
 - Text next to a big number must not look smaller: a two-line label beside a 56px number uses 28px lines (same total height), scaled with the number's breakpoints.
