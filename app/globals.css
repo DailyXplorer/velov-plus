@@ -295,6 +295,9 @@ h1, h2, h3, .metric-value, .metric-subscription, .points-balance, .points-total,
 .modal-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .modal-heading h2 { font-size: 26px; line-height: 1.2; }
 .modal-heading .icon-button { margin-right: -10px; }
+.via-form { display: grid; justify-items: start; gap: 16px; margin-top: 12px; }
+.via-form > .field, .via-form > .select-field, .via-form > .modal-actions { width: 100%; }
+.via-form > .modal-actions { margin-top: 8px; }
 .modal-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 30px; }
 .modal .form-error { margin-top: 18px; }
 .detail-date { margin-top: 6px; color: var(--ink-soft); font-size: 14px; }
