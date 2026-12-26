@@ -84,9 +84,12 @@ h1, h2, h3, .metric-value, .metric-subscription, .points-balance, .points-total,
 .login-layout { display: grid; place-items: center; min-height: 100svh; padding: 32px 24px; }
 .login-content { width: min(340px, 100%); margin-top: -36px; }
 .login-content h1 { text-align: center; font-size: 48px; line-height: 1.2; }
-.login-form { display: flex; flex-direction: column; gap: 12px; margin-top: 36px; }
+.login-intro { margin-top: 12px; color: var(--ink-soft); font-size: 14px; text-align: center; }
+.login-notice { margin-top: 20px; padding: 12px 16px; border-radius: 12px; background: var(--mist); font-size: 14px; text-align: center; }
+.login-form { display: flex; flex-direction: column; gap: 16px; margin-top: 28px; }
 .login-form input { width: 100%; padding: 0 18px; }
-.login-form > .button { width: 100%; margin-top: 6px; }
+.login-form > .button { width: 100%; }
+.login-form > .text-link { align-self: center; }
 .form-error { color: var(--error); font-size: 13px; line-height: 1.6; }
 .button.login-guest { width: 100%; margin-top: 12px; }
 .not-found-message { margin-top: 36px; text-align: center; font-size: 15px; line-height: 1.5; }
