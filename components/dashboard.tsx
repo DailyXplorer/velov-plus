@@ -2,13 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
-import { BicycleIcon, CaretRightIcon, DownloadSimpleIcon, EnvelopeSimpleIcon, type Icon, LetterCirclePIcon, LightningIcon, MagnifyingGlassIcon, NavigationArrowIcon, PencilIcon, SignOutIcon, StarFourIcon, StarIcon, TicketIcon, TrendUpIcon, XIcon } from "./icons";
-import { ViaAction } from "./via-action";
-import { RedBanner, useSecondsSince } from "./bike-actions";
+import { BicycleIcon, CaretRightIcon, DownloadSimpleIcon, EnvelopeSimpleIcon, type Icon, LetterCirclePIcon, LightningIcon, MagnifyingGlassIcon, NavigationArrowIcon, PencilIcon, StarFourIcon, StarIcon, TicketIcon, TrendUpIcon, XIcon } from "./icons";
 import { type Dashboard, type Page, type Resource, type Station, type Trip, formatCount, formatCountSans, formatDate, formatDuration, formatName, formatPrice } from "@/lib/models";
 import { findPosition, formatDistance, haversine, reportLocationFailure, type Point } from "@/lib/geo";
 import { toaster } from "@/lib/toast";
-import { type StationFilter, matchesFilter, nearestSupplied, locateMessage } from "@/lib/station-filter";
+import { type StationFilter, matchesFilter, nearestSupplied, locateMessage, pinMetric } from "@/lib/station-filter";
+import { nameMatches, searchStations } from "@/lib/station-search";
 import { Button, CardTag, CircleArrow, EmptyState, Eyebrow, FavoriteToggle, Ghost, LoadFailure, SectionHeading, SelectField, SelectSkeleton, TextButton } from "./ui";
 import { StationBikes } from "./station-bikes";
 import { TripSheet } from "./trip-sheet";
@@ -25,9 +24,10 @@ function MapAttribution() {
 type StationData = { stations: Station[]; updatedAt: string };
 type Navigation = (page: Page) => void;
 type Reload = { reload: () => void; reloading: boolean };
-type Favorites = { favorites: number[]; account: string | null; onFavorite: (number: number, favorite: boolean) => void };
+type Favorites = { favorites: number[]; account: string | null; onFavorite: ((number: number, favorite: boolean) => void) | null };
 const NO_STATIONS: Station[] = [];
 const MISSING = "Indisponible pour le moment";
+const PLANS = "https://velov.grandlyon.com/";
 const bikeFilters = [{ value: "all", label: "Tous les vélos" }, { value: "mechanical", label: "Vélos mécaniques" }, { value: "electrical", label: "Vélos électriques" }];
 const stationFilters: { value: StationFilter; label: string; short?: string }[] = [{ value: "all", label: "Toutes les stations", short: "Toutes" }, { value: "favorites", label: "Favorites" }, { value: "available", label: "Vélos disponibles", short: "Vélos dispo" }, { value: "electrical", label: "Vélos électriques", short: "Électriques" }, { value: "stands", label: "Places libres", short: "Places" }];
 
@@ -41,22 +41,22 @@ function useIsPhone() {
   return useSyncExternalStore(subscribePhone, () => window.matchMedia(phoneQuery).matches, () => false);
 }
 
-export function TripsTable({ trips }: { trips: Trip[] }) {
+export function TripsTable({ trips, empty = "Vous n’avez pas encore fait de trajet." }: { trips: Trip[]; empty?: string }) {
   const [selected, setSelected] = useState<Trip | null>(null);
   return (
     <>
       <div className="trips-table">
         <div className="table-head"><span>Trajet</span><span>Date</span><span>Durée</span><span>Montant</span><span/></div>
         {trips.map((trip) => (
-          <button className="trip-row" key={trip.id} onClick={() => setSelected(trip)} aria-label={`Détails du trajet du ${formatDate(trip.startedAt)}`}>
+          <button className="trip-row" key={trip.id} onClick={() => setSelected(trip)}>
             <span className="trip-description">
               <span className="trip-icon">
                 {trip.bikeType === "electrical" ? <LightningIcon size={18} weight="light" aria-label="Vélo électrique"/>
                   : <BicycleIcon size={20} weight="light" aria-label={trip.bikeType === "mechanical" ? "Vélo mécanique" : "Vélo’v"}/>}
               </span>
               <span className="trip-route">
-                <strong>{trip.startStation ?? "Trajet Vélo’v"}</strong>
-                <small>{trip.endStation ?? (trip.startStation ? "Station non renseignée" : "Stations non renseignées")}</small>
+                {trip.startStation && trip.endStation ? <><strong className="trip-stop"><span className="sr-only">De </span>{trip.startStation}</strong><strong className="trip-stop is-end"><span className="sr-only">à </span>{trip.endStation}</strong></>
+                  : <><strong>{trip.startStation ?? "Trajet Vélo’v"}</strong><small>{trip.startStation ? "La station d’arrivée n’est pas connue" : "Les stations ne sont pas connues"}</small></>}
               </span>
             </span>
             <span className="trip-date">{formatDate(trip.startedAt)}<small className="clock">{formatDate(trip.startedAt, { hour: "2-digit", minute: "2-digit" })}</small></span>
@@ -65,7 +65,7 @@ export function TripsTable({ trips }: { trips: Trip[] }) {
             <CaretRightIcon className="trip-arrow" size={16} weight="light"/>
           </button>
         ))}
-        {!trips.length ? <EmptyState>Aucun trajet.</EmptyState> : null}
+        {!trips.length ? <EmptyState>{empty}</EmptyState> : null}
       </div>
       {selected ? <TripSheet trip={selected} onClose={() => setSelected(null)}/> : null}
     </>
@@ -82,15 +82,6 @@ function StationNumbers({ station, compact = false }: { station: Station; compac
   );
 }
 
-function OngoingBanner({ trip, stations, account }: { trip: Trip; stations: Station[]; account: string }) {
-  const elapsed = useSecondsSince(trip.startedAt);
-  return (
-    <RedBanner icon={BicycleIcon} seconds={elapsed} label={elapsed != null ? `Trajet en cours depuis ${Math.floor(elapsed / 60)} min` : "Trajet en cours"}>
-      <ViaAction stations={stations} account={account} tripId={trip.id}/>
-    </RedBanner>
-  );
-}
-
 export function Overview({ data, stations, navigate, reload, reloading }: { data: Dashboard; stations: Resource<StationData>; navigate: Navigation } & Reload) {
   const [selectedStation, setSelectedStation] = useState<string | null>(null);
   const [bikesOpen, setBikesOpen] = useState(false);
@@ -99,51 +90,62 @@ export function Overview({ data, stations, navigate, reload, reloading }: { data
   const chosen = nearby.find((station) => station.id === selectedStation) ?? (phone ? undefined : nearby.find((station) => station.number === 2002) ?? nearby[0]);
   const minutes = data.trips?.reduce((total, trip) => total + (trip.duration ?? 0), 0) ?? 0;
   const subscription = data.subscription === "unavailable" ? null : data.subscription;
+  const map = (
+    <section className="map-section">
+      <SectionHeading title="Stations"><TextButton onClick={() => navigate("stations")}>Tout voir</TextButton></SectionHeading>
+      <div className="overview-map">
+        <StationMap stations={nearby} selected={chosen?.id ?? null} onSelect={setSelectedStation}/>
+        {stations.kind === "error" ? <LoadFailure failure={stations} layout="floating" pending={reloading} onRetry={reload}/> : null}
+        {phone ? <button className="map-explore" aria-label="Explorer les stations" onClick={() => navigate("stations")}/> : null}
+        <div className="map-foot">
+          {chosen ? (
+            <div className="map-station-card">
+              <div className="station-card-heading"><strong>{chosen.name}</strong><button className="icon-button" aria-label="Voir les stations" onClick={() => navigate("stations")}><CaretRightIcon size={18} weight="light"/></button></div>
+              <StationNumbers station={chosen} compact/>
+              <div className="station-card-actions">
+                <Button onClick={() => setBikesOpen(true)}>Voir les vélos</Button>
+                <a className="button button-secondary" href={directionsTo(chosen)} target="_blank" rel="noreferrer">Itinéraire</a>
+              </div>
+            </div>
+          ) : null}
+          <MapAttribution/>
+        </div>
+        {bikesOpen && chosen ? <StationBikes key={chosen.id} station={chosen} onClose={() => setBikesOpen(false)}/> : null}
+      </div>
+    </section>
+  );
   return (
     <div className="page-content">
-      {data.ongoing?.length ? <OngoingBanner trip={data.ongoing[0]} stations={nearby} account={data.profile.email}/> : null}
+      {phone ? map : null}
       <div className="summary-grid">
         <button className="summary-card" onClick={() => navigate("points")}>
           <CardTag icon={StarFourIcon}>Points</CardTag>
           <strong className="metric-value accent">{data.rewards.balance != null ? formatCount(data.rewards.balance) : "—"}</strong>
-          <span className="metric-detail">{data.rewards.total != null ? `${formatCountSans(data.rewards.total)} gagnés au total` : MISSING}<CircleArrow outline/></span>
+          <span className="metric-detail">{data.rewards.total != null ? `${formatCountSans(data.rewards.total)} gagnés` : MISSING}<CircleArrow outline/></span>
         </button>
         <button className="summary-card" onClick={() => navigate("trips")}>
           <CardTag icon={BicycleIcon}>Trajets</CardTag>
           <strong className="metric-value">{data.trips ? formatCount(data.trips.length) : "—"}</strong>
           <span className="metric-detail">{!data.trips ? MISSING : formatDuration(minutes)}<CircleArrow outline/></span>
         </button>
-        <button className="summary-card" onClick={() => navigate("account")}>
-          <CardTag icon={TicketIcon}>Abonnement</CardTag>
-          <strong className="metric-subscription" title={subscription?.title}>{data.subscription === "unavailable" ? "—" : shortPlan(subscription?.title)}</strong>
-          <span className="metric-detail">{data.subscription === "unavailable" ? MISSING : subscription?.validUntil ? `Jusqu’au ${formatDate(subscription.validUntil, { day: "numeric", month: "short", year: "numeric" })}` : "Voir les formules"}<CircleArrow outline/></span>
-        </button>
+        {data.subscription === null ? (
+          <a className="summary-card" href={PLANS} target="_blank" rel="noreferrer">
+            <CardTag icon={TicketIcon}>Abonnement</CardTag>
+            <strong className="metric-subscription">Aucun</strong>
+            <span className="metric-detail">Voir les formules<CircleArrow outline/></span>
+          </a>
+        ) : (
+          <button className="summary-card" onClick={() => navigate("account")}>
+            <CardTag icon={TicketIcon}>Abonnement</CardTag>
+            <strong className="metric-subscription" title={subscription?.title}>{subscription ? shortPlan(subscription.title) : "—"}</strong>
+            <span className="metric-detail">{!subscription ? MISSING : subscription.validUntil ? `Jusqu’au ${formatDate(subscription.validUntil, { day: "numeric", month: "short", year: "numeric" })}` : "Voir mon abonnement"}<CircleArrow outline/></span>
+          </button>
+        )}
       </div>
-      <section className="map-section">
-        <SectionHeading title="Stations"><TextButton onClick={() => navigate("stations")}>Tout voir</TextButton></SectionHeading>
-        <div className="overview-map">
-          <StationMap stations={nearby} selected={chosen?.id ?? null} onSelect={setSelectedStation}/>
-          {stations.kind === "error" ? <LoadFailure failure={stations} layout="floating" pending={reloading} onRetry={reload}/> : null}
-          {phone ? <button className="map-explore" aria-label="Explorer les stations" onClick={() => navigate("stations")}/> : null}
-          <div className="map-foot">
-            {chosen ? (
-              <div className="map-station-card">
-                <div className="station-card-heading"><strong>{chosen.name}</strong><button className="icon-button" aria-label="Voir les stations" onClick={() => navigate("stations")}><CaretRightIcon size={18} weight="light"/></button></div>
-                <StationNumbers station={chosen} compact/>
-                <div className="station-card-actions">
-                  <Button onClick={() => setBikesOpen(true)}>Voir les vélos</Button>
-                  <a className="button button-secondary" href={directionsTo(chosen)} target="_blank" rel="noreferrer">Itinéraire</a>
-                </div>
-              </div>
-            ) : null}
-            <MapAttribution/>
-          </div>
-          {bikesOpen && chosen ? <StationBikes key={chosen.id} station={chosen} onClose={() => setBikesOpen(false)}/> : null}
-        </div>
-      </section>
+      {phone ? null : map}
       <section className="recent-trips">
         <SectionHeading title="Derniers trajets"><TextButton onClick={() => navigate("trips")}>Tout voir</TextButton></SectionHeading>
-        {data.trips ? <TripsTable trips={data.trips.slice(0, 4)}/> : <EmptyState>{MISSING}.</EmptyState>}
+        {data.trips ? <TripsTable trips={data.trips.slice(0, 4)}/> : <EmptyState>Vos trajets sont indisponibles pour le moment.</EmptyState>}
       </section>
     </div>
   );
@@ -152,7 +154,7 @@ export function Overview({ data, stations, navigate, reload, reloading }: { data
 export function TripsPage({ data }: { data: Dashboard }) {
   const [filter, setFilter] = useState("all");
   const [limit, setLimit] = useState(10);
-  if (!data.trips) return <div className="page-content"><EmptyState>{MISSING}.</EmptyState></div>;
+  if (!data.trips) return <div className="page-content"><EmptyState>Vos trajets sont indisponibles pour le moment.</EmptyState></div>;
   const trips = data.trips.filter((trip) => filter === "all" || trip.bikeType === filter);
   return (
     <div className="page-content">
@@ -161,7 +163,7 @@ export function TripsPage({ data }: { data: Dashboard }) {
           options={bikeFilters}/>
         <span className="result-count">{formatCountSans(trips.length)} trajet{trips.length > 1 ? "s" : ""}</span>
       </div>
-      <TripsTable trips={trips.slice(0, limit)}/>
+      <TripsTable trips={trips.slice(0, limit)} empty={filter === "all" ? undefined : "Vous n’avez fait aucun trajet avec ce type de vélo."}/>
       {trips.length > limit ? <div className="load-more"><Button variant="secondary" onClick={() => setLimit(limit + 10)}>Voir plus</Button></div> : null}
     </div>
   );
@@ -178,7 +180,7 @@ export function PointsPage({ data, onAutoSpend, onChanged }: { onChanged: () => 
   return (
     <div className="page-content">
       <div className="points-summary">
-        <div><Eyebrow icon={StarFourIcon}>Solde actuel</Eyebrow><strong className="points-balance">{data.rewards.balance != null ? formatCount(data.rewards.balance) : "—"}</strong></div>
+        <div><Eyebrow icon={StarFourIcon}>Solde</Eyebrow><strong className="points-balance">{data.rewards.balance != null ? formatCount(data.rewards.balance) : "—"}</strong></div>
         <div><Eyebrow icon={TrendUpIcon}>Total gagné</Eyebrow><strong className="points-total">{data.rewards.total != null ? formatCount(data.rewards.total) : "—"}</strong></div>
       </div>
       <AutoSpendSetting value={data.rewards.autoSpend} account={data.profile.email} onChanged={onAutoSpend}/>
@@ -197,7 +199,7 @@ export function PointsPage({ data, onAutoSpend, onChanged }: { onChanged: () => 
             <span className={`movement-amount ${movement.amount > 0 ? "is-credit" : ""}`}>{movement.amount > 0 ? "+" : ""}{formatCountSans(movement.amount)}</span>
           </div>
         ))}
-        {!data.rewards.movements.length ? <EmptyState>Aucun mouvement de points.</EmptyState> : null}
+        {!data.rewards.movements.length ? <EmptyState>Vous n’avez pas encore gagné ni dépensé de points.</EmptyState> : null}
         {data.rewards.movements.length > limit ? <div className="load-more"><Button variant="secondary" onClick={() => setLimit(limit + 12)}>Voir plus</Button></div> : null}
       </section>
     </div>
@@ -212,26 +214,57 @@ function distanceTo(station: Station, position: Point) {
   return haversine(position, station);
 }
 
-export function StationsPage({ resource, reload, reloading, favorites: favoriteList, account, onFavorite }: { resource: Resource<StationData> } & Reload & Favorites) {
+const FIRST_FOUND = 6;
+const MOST_FOUND = 60;
+
+function rank(left: Station, right: Station, favorites: ReadonlySet<number>) {
+  return Number(favorites.has(right.number)) - Number(favorites.has(left.number)) || Number(right.open) - Number(left.open);
+}
+
+function count(value: number, noun: string) {
+  return `${value}\u00a0${noun}${value > 1 ? "s" : ""}`;
+}
+
+function StationSupply({ station, distance }: { station: Station; distance: string | null }) {
+  const bikes = station.mechanical + station.electrical;
+  return (
+    <small className="station-meta">
+      {station.open ? (
+        <>
+          <span><BicycleIcon size={15} weight="light" aria-hidden="true"/>{count(bikes, "vélo")}{station.electrical ? ` dont ${count(station.electrical, "électrique")}` : ""}</span>
+          <span><LetterCirclePIcon size={15} weight="light" aria-hidden="true"/>{count(station.stands, "place")}</span>
+        </>
+      ) : <span>Fermée</span>}
+      {distance ? <span>{distance}</span> : null}
+    </small>
+  );
+}
+
+export function StationsPage({ resource, reload, reloading, favorites: favoriteList, account, onFavorite, standsAsked = 0 }: { resource: Resource<StationData>; standsAsked?: number } & Reload & Favorites) {
   const phone = useIsPhone();
   const [query, setQuery] = useState("");
+  const [allFound, setAllFound] = useState(false);
   const [filter, setFilter] = useState<StationFilter>("all");
   const [selected, setSelected] = useState<string | null>(null);
   const [bikesOpen, setBikesOpen] = useState(false);
   const [position, setPosition] = useState<UserPosition | null>(null);
   const [fit, setFit] = useState<Point[] | null>(null);
   const [locating, setLocating] = useState(false);
+  const [answered, setAnswered] = useState(standsAsked);
+  if (standsAsked !== answered) { setAnswered(standsAsked); setFilter("stands"); setQuery(""); setSelected(null); }
   const stations = resource.kind === "ready" ? resource.data.stations : NO_STATIONS;
   const latest = useRef(resource);
   useEffect(() => { latest.current = resource; }, [resource]);
   const favorites = useMemo(() => new Set(favoriteList), [favoriteList]);
-  const filtered = useMemo(() => {
-    const normalize = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
-    return stations.filter((station) => normalize(`${station.name} ${station.address} ${station.number}`).includes(normalize(query)) && matchesFilter(station, filter, favorites))
-      .sort((left, right) => Number(favorites.has(right.number)) - Number(favorites.has(left.number)) || Number(right.open) - Number(left.open)
-        || (position ? distanceTo(left, position) - distanceTo(right, position) : left.name.localeCompare(right.name, "fr")));
-  }, [stations, query, filter, position, favorites]);
-  const chosen = filtered.find((station) => station.id === selected) ?? (phone ? undefined : filtered.find((station) => station.number === 2002) ?? filtered[0]);
+  const visible = useMemo(() => stations.filter((station) => matchesFilter(station, filter, favorites))
+    .sort((left, right) => rank(left, right, favorites) || (position ? distanceTo(left, position) - distanceTo(right, position) : left.name.localeCompare(right.name, "fr"))),
+  [stations, filter, position, favorites]);
+  const found = useMemo(() => searchStations(visible, query)
+    .toSorted((left, right) => rank(left, right, favorites) || Number(nameMatches(right, query)) - Number(nameMatches(left, query))),
+  [visible, query, favorites]);
+  const listed = found.slice(0, allFound ? MOST_FOUND : FIRST_FOUND);
+  const others = Math.min(found.length, MOST_FOUND) - FIRST_FOUND;
+  const chosen = visible.find((station) => station.id === selected) ?? (phone ? undefined : visible.find((station) => station.number === 2002) ?? visible[0]);
   const chosenDistance = chosen && position ? formatDistance(distanceTo(chosen, position)) : null;
   const directions = chosen ? directionsTo(chosen) : "";
 
@@ -248,7 +281,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
   }
 
   function locate() {
-    if (!window.isSecureContext) { toaster.show("Localisation indisponible sur cette page. Recherchez une station par son nom."); return; }
+    if (!window.isSecureContext) { toaster.show("La localisation n’est pas disponible sur cette page. Recherchez une station par son nom."); return; }
     if (!("geolocation" in navigator)) { toaster.show("Ce navigateur ne permet pas la localisation. Recherchez une station par son nom."); return; }
     setLocating(true);
     findPosition(navigator.geolocation).then((result) => located(result.coords),
@@ -260,7 +293,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
       <div className="stations-toolbar">
         <div className="search-field">
           <label className="search-input"><MagnifyingGlassIcon size={19} weight="light" aria-hidden="true"/>
-            <input aria-label="Rechercher une station" placeholder={phone ? "Rechercher" : "Rechercher une station"} value={query} onChange={(event) => { setQuery(event.target.value); }}/>
+            <input aria-label="Rechercher une station" placeholder={phone ? "Rechercher" : "Rechercher une station"} value={query} onChange={(event) => { setQuery(event.target.value); setAllFound(false); }}/>
             {query ? <button className="icon-button" aria-label="Effacer la recherche" onClick={() => setQuery("")}><XIcon size={16} weight="light"/></button> : null}
           </label>
           <SelectField className="select-inline" label="Afficher" hideLabel value={filter} onChange={(value) => { setFilter(value); }}
@@ -271,23 +304,24 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
       <div className="stations-explorer">
         {query && resource.kind === "ready" ? (
           <div className="stations-list" role="list" aria-label="Résultats de recherche">
-            {filtered.slice(0, 6).map((station) => (
+            {listed.map((station) => (
               <button className={`station-item ${chosen?.id === station.id ? "selected" : ""}`} key={station.id} onClick={() => { setSelected(station.id); setQuery(""); }}>
                 <div className="station-item-title"><strong>{station.name}{favorites.has(station.number) ? <StarIcon className="favorite-mark" size={14} weight="fill" aria-label="Favorite"/> : null}</strong><CaretRightIcon size={16} weight="light"/></div>
-                <small className="station-meta">{position ? `${formatDistance(distanceTo(station, position))} · ` : ""}N° {station.number}{!station.open ? " · Fermée" : ""}</small>
+                <StationSupply station={station} distance={position ? formatDistance(distanceTo(station, position)) : null}/>
               </button>
             ))}
-            {!filtered.length ? <EmptyState>Aucune station trouvée.</EmptyState> : null}
+            {!allFound && others > 0 ? <button className="station-more" onClick={() => setAllFound(true)}>Voir {others} autre{others > 1 ? "s" : ""} station{others > 1 ? "s" : ""}</button> : null}
+            {!found.length ? <EmptyState>Aucune station ne correspond à votre recherche.</EmptyState> : null}
           </div>
         ) : null}
         <div className="explorer-map">
-          <StationMap stations={filtered} selected={chosen?.id ?? null} onSelect={setSelected} onClear={phone ? () => setSelected(null) : undefined} userPosition={position} fit={fit}/>
+          <StationMap stations={visible} selected={chosen?.id ?? null} onSelect={setSelected} onClear={phone ? () => setSelected(null) : undefined} userPosition={position} fit={fit} metric={pinMetric(filter)}/>
           {resource.kind === "error" ? <LoadFailure failure={resource} layout="floating" pending={reloading} onRetry={reload}/> : null}
-          {!query && filter !== "all" && resource.kind === "ready" && !filtered.length ? (
-            <div className="filter-empty" role="status"><span>Aucune station pour ce filtre.</span><TextButton onClick={() => setFilter("all")}>Toutes les stations</TextButton></div>
+          {!query && filter !== "all" && resource.kind === "ready" && !visible.length ? (
+            <div className="filter-empty" role="status"><span>Aucune station ne correspond à ce filtre.</span><TextButton onClick={() => setFilter("all")}>Toutes les stations</TextButton></div>
           ) : null}
           <div className="map-foot">
-            {chosen && phone ? (
+            {query ? null : chosen && phone ? (
               <section className="station-sheet" aria-label={chosen.name}>
                 <div className="station-sheet-heading">
                   <StationTitle station={chosen} favorite={favorites.has(chosen.number)} account={account} onFavorite={onFavorite}/>
@@ -323,17 +357,16 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
 
 function StationTitle({ station, favorite, account, onFavorite }: { station: Station; favorite: boolean } & Pick<Favorites, "account" | "onFavorite">) {
   return (
-    <div className="station-title"><h2>{station.name}</h2>{account ? <FavoriteButton station={station} favorite={favorite} account={account} onChanged={onFavorite}/>
+    <div className="station-title"><h2>{station.name}</h2>{!onFavorite ? null : account ? <FavoriteButton station={station} favorite={favorite} account={account} onChanged={onFavorite}/>
       : <FavoriteToggle favorite={favorite} onClick={() => onFavorite(station.number, !favorite)}/>}</div>
   );
 }
 
-function shortPlan(title?: string) {
-  if (!title) return "Aucun";
+function shortPlan(title: string) {
   return title.split(/\s[–-]\s/)[0].replace(/^V[ée]lo[’']v\s+/i, "") || title;
 }
 
-export function AccountPage({ data, onLogout, onSaved }: { data: Dashboard; onLogout: () => void; onSaved: () => void }) {
+export function AccountPage({ data, onSaved }: { data: Dashboard; onSaved: () => void }) {
   const subscription = data.subscription === "unavailable" ? null : data.subscription;
   return (
     <div className="page-content">
@@ -357,19 +390,16 @@ export function AccountPage({ data, onLogout, onSaved }: { data: Dashboard; onLo
           {subscription && (subscription.validUntil || !subscription.active) ? <p className="subscription-validity">{subscription.validUntil ? `Jusqu’au ${formatDate(subscription.validUntil, { day: "numeric", month: "long", year: "numeric" })}` : "Inactif"}</p> : null}
           {subscription?.type === "LT" ? <AutoRenewal key={`${subscription.id}:${data.updatedAt}`} subscriptionId={subscription.id} account={data.profile.email} value={subscription.autoRenewal} allowed={subscription.autoRenewalAllowed} onSaved={onSaved}/> : null}
           <Receipts receipts={data.receipts}/>
-          <a className="text-link" href="https://velov.grandlyon.com/" target="_blank" rel="noreferrer">Gérer sur Vélo’v</a>
+          <a className="text-link" href={PLANS} target="_blank" rel="noreferrer">Gérer sur Vélo’v</a>
         </section>
         <section className="account-section">
           <h2>Service client</h2>
           <div className="account-contact"><ContactSupport trips={data.trips} account={data.profile.email}/></div>
         </section>
       </div>
-      <div className="account-logout"><Button variant="secondary" onClick={onLogout}><SignOutIcon size={19} weight="regular" aria-hidden="true"/>Se déconnecter</Button></div>
     </div>
   );
 }
-
-
 
 const GHOST_ROUTES = [["Bellecour", "Part-Dieu Villette"], ["Hôtel de Ville", "Saxe-Gambetta"], ["Croix-Rousse", "Terreaux"], ["Perrache", "Jean Macé"]];
 
@@ -412,17 +442,22 @@ function LoadMoreSkeleton() {
 }
 
 export function OverviewSkeleton() {
+  const phone = useIsPhone();
+  const map = (
+    <section className="map-section">
+      <SectionHeading title="Stations"><LinkSkeleton>Tout voir</LinkSkeleton></SectionHeading>
+      <div className="overview-map skeleton" aria-hidden="true"/>
+    </section>
+  );
   return (
     <div className="page-content" aria-busy="true" aria-label="Chargement du compte">
+      {phone ? map : null}
       <div className="summary-grid">
-        <SummaryCardSkeleton icon={StarFourIcon} label="Points" detail="1 380 gagnés au total"/>
+        <SummaryCardSkeleton icon={StarFourIcon} label="Points" detail="1 380 gagnés"/>
         <SummaryCardSkeleton icon={BicycleIcon} label="Trajets" detail="12 h 40 min"/>
         <SummaryCardSkeleton icon={TicketIcon} label="Abonnement" detail="Jusqu’au 1 mars 2027" subscription/>
       </div>
-      <section className="map-section">
-        <SectionHeading title="Stations"><LinkSkeleton>Tout voir</LinkSkeleton></SectionHeading>
-        <div className="overview-map skeleton" aria-hidden="true"/>
-      </section>
+      {phone ? null : map}
       <section className="recent-trips">
         <SectionHeading title="Derniers trajets"><LinkSkeleton>Tout voir</LinkSkeleton></SectionHeading>
         <TripsTableSkeleton rows={4}/>
@@ -451,10 +486,10 @@ export function PointsSkeleton() {
   return (
     <div className="page-content" aria-busy="true" aria-label="Chargement des points">
       <div className="points-summary" aria-hidden="true">
-        <div className="skeleton"><Eyebrow icon={StarFourIcon}>Solde actuel</Eyebrow><strong className="points-balance">0</strong></div>
+        <div className="skeleton"><Eyebrow icon={StarFourIcon}>Solde</Eyebrow><strong className="points-balance">0</strong></div>
         <div className="skeleton"><Eyebrow icon={TrendUpIcon}>Total gagné</Eyebrow><strong className="points-total">0</strong></div>
       </div>
-      <div className="setting-row skeleton" aria-hidden="true"><div><span className="metric-label">Utilisation automatique</span><strong className="setting-value">Activée</strong></div><span className="switch"/></div>
+      <div className="setting-row skeleton" aria-hidden="true"><div><span className="metric-label">Utilisation automatique</span><strong className="setting-value">Activée</strong><small className="setting-help">Vos points paient les minutes au-delà du temps gratuit.</small></div><span className="switch"/></div>
       <div className="soon-row invite-row skeleton" aria-hidden="true">
         <div><span className="metric-label">Inviter un ami</span><p>Échangez vos points contre un code à offrir à un ami.</p></div>
         <span className="button button-secondary"><span className="button-content"><TicketIcon size={17} weight="light"/>Obtenir un code</span></span>
@@ -542,7 +577,6 @@ export function AccountSkeleton() {
           <div className="account-contact"><span className="button button-secondary"><span className="button-content"><EnvelopeSimpleIcon size={18} weight="light"/>Écrire au service client</span></span></div>
         </section>
       </div>
-      <div className="account-logout"><span className="button skeleton" aria-hidden="true"><span className="button-content">Se déconnecter</span></span></div>
     </div>
   );
 }

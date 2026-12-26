@@ -20,12 +20,12 @@ const only = (value: Bike) => assessBikes([value], now)[0];
 
 test("each doubtful condition is enough to avoid a bike, with its reason", () => {
   const cases: [Partial<Bike>, string][] = [
-    [{ rating: { value: 56, count: 5, lastAt: null } }, "Note basse (2,8/5)"],
-    [{ nextCheckAt: hoursAgo(31 * 24) }, "Contrôle en retard"],
-    [{ type: "electrical", batteryPercent: 12 }, "Batterie faible (12 %)"],
-    [{ lastTripAt: hoursAgo(4 * 24 + 3) }, "Pas utilisé depuis 4 j"],
-    [{ status: "RENTED", statusLabel: "En location" }, "Indisponible (En location)"],
-    [{ isReserved: true }, "Réservé"]
+    [{ rating: { value: 56, count: 5, lastAt: null } }, "Ce vélo est mal noté (2,8/5)"],
+    [{ nextCheckAt: hoursAgo(31 * 24) }, "Le contrôle de ce vélo est en retard"],
+    [{ type: "electrical", batteryPercent: 12 }, "La batterie est faible (12\u00a0%)"],
+    [{ lastTripAt: hoursAgo(4 * 24 + 3) }, "Ce vélo n’a pas été utilisé depuis 4\u00a0jours"],
+    [{ status: "RENTED", statusLabel: "En location" }, "Ce vélo est indisponible (en location)"],
+    [{ isReserved: true }, "Ce vélo est déjà réservé"]
   ];
   for (const [overrides, reason] of cases) {
     const result = only(bike(1, overrides));
@@ -85,13 +85,13 @@ test("a next check date in the past reads as late, with the planned date", () =>
   assert.equal(lateCheck("not a date", now), null);
 });
 
-test("relative dates keep min, h and j short but spell out months and years", () => {
+test("relative dates spell out every unit", () => {
   const at = (minutes: number) => new Date(now + minutes * 60_000).toISOString();
-  assert.equal(fromNow(at(50 * 1440), now), "dans 1 mois");
-  assert.equal(fromNow(at(-800 * 1440), now), "il y a 2 ans");
-  assert.equal(fromNow(at(12), now), "dans 12\u00a0min");
-  assert.equal(fromNow(at(-120), now), "il y a 2\u00a0h");
-  assert.equal(fromNow(at(3 * 1440), now), "dans 3\u00a0j");
+  assert.equal(fromNow(at(50 * 1440), now), "dans 1\u00a0mois");
+  assert.equal(fromNow(at(-800 * 1440), now), "il y a 2\u00a0ans");
+  assert.equal(fromNow(at(12), now), "dans 12\u00a0minutes");
+  assert.equal(fromNow(at(-120), now), "il y a 2\u00a0heures");
+  assert.equal(fromNow(at(3 * 1440), now), "dans 3\u00a0jours");
   assert.equal(fromNow(at(0.5), now), "à l’instant");
   assert.equal(fromNow(null, now), null);
 });

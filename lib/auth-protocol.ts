@@ -34,7 +34,7 @@ export class SessionRevoked extends VelovError {
 
 export function safeIAMUrl(value: string) {
   const url = new URL(value, IAM);
-  if (url.origin !== IAM || !url.pathname.startsWith("/realms/vls-default/")) throw new VelovError("protocol", "Connexion impossible. Réessayez dans un instant.");
+  if (url.origin !== IAM || !url.pathname.startsWith("/realms/vls-default/")) throw new VelovError("protocol", "La connexion n’a pas abouti. Réessayez dans un instant.");
   return url;
 }
 
@@ -74,7 +74,7 @@ export function readCallback(value: string, state: string) {
   const url = new URL(value);
   const expected = new URL(CALLBACK);
   if (url.origin !== expected.origin || url.pathname !== expected.pathname || url.searchParams.get("state") !== state || url.searchParams.has("error") || !url.searchParams.get("code")) {
-    throw new VelovError("protocol", "Connexion impossible. Réessayez dans un instant.");
+    throw new VelovError("protocol", "La connexion n’a pas abouti. Réessayez dans un instant.");
   }
   return url.searchParams.get("code") ?? "";
 }
@@ -85,7 +85,7 @@ export function readForm(html: string, id: string) {
   if (form.length !== 1 || !form.attr("action")) {
     const text = $.text().toLocaleLowerCase("fr-FR");
     if (text.includes("autre appareil") || text.includes("another device")) throw new VelovError("device", "Votre compte est déjà connecté sur un autre appareil. Déconnectez-le avant de réessayer.");
-    if (id === "vls-form-device-id" && $("#kc-form-login").length) throw new VelovError("credentials", "Adresse e-mail ou code secret incorrect.");
+    if (id === "vls-form-device-id" && $("#kc-form-login").length) throw new VelovError("credentials", "L’adresse e-mail ou le code secret est incorrect.");
     throw new VelovError("protocol", "Une étape supplémentaire est demandée. Connectez-vous d’abord sur l’app ou le site Vélo’v.");
   }
   const fields = new URLSearchParams();
@@ -114,7 +114,7 @@ class LoginTransport {
       }
       if ([301, 302, 303].includes(response.status)) {
         const location = response.headers.get("location");
-        if (!location) throw new VelovError("protocol", "Connexion impossible. Réessayez dans un instant.");
+        if (!location) throw new VelovError("protocol", "La connexion n’a pas abouti. Réessayez dans un instant.");
         const next = new URL(location, url);
         if (next.origin === new URL(CALLBACK).origin && next.pathname === new URL(CALLBACK).pathname) return { kind: "callback", url: next.href };
         url = safeIAMUrl(next.href);
@@ -137,7 +137,7 @@ export async function login(credentials: Credentials, deviceId: string = randomU
   const authorization = makeAuthorization();
   const transport = new LoginTransport(http);
   let response = await transport.request(authorization.url);
-  if (response.kind !== "page") throw new VelovError("protocol", "Connexion interrompue. Réessayez.");
+  if (response.kind !== "page") throw new VelovError("protocol", "La connexion a été interrompue. Réessayez.");
   const form = readForm(response.html, "kc-form-login");
   form.fields.set("username", credentials.email);
   form.fields.set("password", credentials.code);
@@ -151,11 +151,11 @@ export async function login(credentials: Credentials, deviceId: string = randomU
   if (response.kind !== "callback") throw new VelovError("protocol", "La connexion n’a pas abouti. Réessayez.");
   const code = readCallback(response.url, authorization.state);
   const tokenResponse = await http(`${OIDC}/token`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "authorization_code", client_id: CLIENT_ID, redirect_uri: CALLBACK, code, code_verifier: authorization.verifier }), redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(20_000) });
-  if (!tokenResponse.ok) throw new VelovError("unavailable", "Connexion impossible. Réessayez.");
+  if (!tokenResponse.ok) throw new VelovError("unavailable", "La connexion n’a pas abouti. Réessayez.");
   const raw: unknown = await tokenResponse.json();
   const tokens = tokenSchema.parse(raw);
   const { payload } = await jwtVerify(tokens.id_token, jwks, { issuer: REALM, audience: CLIENT_ID, algorithms: ["RS256"] });
-  if (payload.nonce !== authorization.nonce) throw new VelovError("protocol", "Connexion impossible. Réessayez dans un instant.");
+  if (payload.nonce !== authorization.nonce) throw new VelovError("protocol", "La connexion n’a pas abouti. Réessayez dans un instant.");
   return { tokens, deviceId };
 }
 

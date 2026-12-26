@@ -1,7 +1,6 @@
 import type { Outcome } from "./models.ts";
 
 export const UNCERTAIN = "Le résultat est incertain : vérifiez avant de réessayer.";
-export const UNCERTAIN_UNLOCK = "Le résultat est incertain : vérifiez la borne avant de réessayer.";
 
 const failedStates = new Set(["NOK", "ABORT", "NOT_CONNECTED"]);
 

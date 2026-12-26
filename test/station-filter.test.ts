@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Station } from "../lib/models.ts";
-import { locateMessage, nearestSupplied } from "../lib/station-filter.ts";
+import { locateMessage, nearestSupplied, pinCount, pinLabel, pinMetric } from "../lib/station-filter.ts";
 import { readFileSync } from "node:fs";
 
 const here = { lat: 45.7566, lon: 4.8318 };
@@ -38,4 +38,19 @@ test("« Autour de moi » before the stations arrive says they are loading or un
   assert.equal(locateMessage({ kind: "ready" }, 0), "Aucune station ouverte ne correspond à ce filtre.");
   assert.equal(locateMessage({ kind: "ready" }, 2), null);
   assert.match(readFileSync("components/dashboard.tsx", "utf8"), /const message = locateMessage\(current, supplied\.length\);/);
+});
+
+test("a pin shows the number its filter is about, and says so", () => {
+  const shown = station(1, 0, { mechanical: 6, electrical: 1, stands: 12 });
+  assert.deepEqual((["all", "favorites", "available", "electrical", "stands"] as const).map((filter) => pinCount(shown, pinMetric(filter))), [7, 7, 7, 1, 12]);
+  assert.equal(pinLabel(shown, "bikes"), "Station 1, 7\u00a0vélos");
+  assert.equal(pinLabel(shown, "electrical"), "Station 1, 1\u00a0vélo électrique");
+  assert.equal(pinLabel(shown, "stands"), "Station 1, 12\u00a0places libres");
+  assert.match(readFileSync("components/dashboard.tsx", "utf8"), /metric=\{pinMetric\(filter\)\}/);
+});
+
+test("hundreds of pins stay out of the keyboard order, and the zoom buttons speak French", () => {
+  const map = readFileSync("components/station-map.tsx", "utf8");
+  assert.match(map, /title: pinLabel\(pin\.station, kind\.current\), keyboard: false/);
+  assert.match(map, /zoomInTitle: "Zoomer", zoomOutTitle: "Dézoomer"/);
 });

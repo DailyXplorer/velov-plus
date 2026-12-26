@@ -53,7 +53,7 @@ test("an empty or invalid name is a message to fix, not a request", () => {
   assert.deepEqual(changesOf(profile, { ...draftOf(profile), lastName: "" }), { error: "Saisissez votre nom." });
   const invalid = changesOf(profile, { ...draftOf(profile), lastName: "Dupont3" });
   assert.ok(invalid && "error" in invalid);
-  assert.match(invalid.error, /^Nom invalide/);
+  assert.match(invalid.error, /^Ce nom n’est pas valide\./);
 });
 
 test("a name change is one PATCH with the names first, and a refusal says so with Vélo’v's raw status", async () => {

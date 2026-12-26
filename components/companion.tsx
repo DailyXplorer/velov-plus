@@ -4,7 +4,7 @@ import "@/lib/zod-jitless";
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { z } from "zod";
 import { ArrowClockwiseIcon, BicycleIcon, CaretDownIcon, ChartIcon, HouseIcon, MapPinIcon, SignOutIcon, StarFourIcon, UserCircleIcon, WarningCircleIcon, XIcon } from "./icons";
-import { bookingSchema, dashboardSchema, type Booking, type Dashboard, type LoadError, type Page, type Trip, formatDate, formatName } from "@/lib/models";
+import { bookingSchema, dashboardSchema, type Booking, type Dashboard, type LoadError, type Page, type Trip } from "@/lib/models";
 import { createDockWatch, greetingOf, tripCheckSchema } from "@/lib/trip-end";
 import { createRefreshGate, createRevisionLoader, createThrottle } from "@/lib/refresh-gate";
 import { sessionGate } from "@/lib/session-gate";
@@ -12,11 +12,12 @@ import { whenIdle } from "@/lib/idle";
 import { type StartMode, browserStorage, guestCookie } from "@/lib/guest";
 import { forgetting } from "@/lib/forget";
 import { AccountPage, AccountSkeleton, Overview as OverviewPage, OverviewSkeleton, PointsPage, PointsSkeleton, StationsPage as StationsMapPage, StationsSkeleton, TripsPage, TripsSkeleton } from "./dashboard";
-import { Button, LoadFailure, Modal } from "./ui";
+import { Brand, Button, LoadFailure, Modal, PageHeading, SkipLink } from "./ui";
 import { Login } from "./login";
 import { GuestApp } from "./guest";
 import { StatsPage, StatsSkeleton, dropStats, forgetStats } from "./stats";
-import { BookingBanner, BookingsContext, UnlockModal } from "./bike-actions";
+import { BookingBanner, BookingsContext, OngoingBanner, type Release, ReleaseSheet, UnlockModal } from "./bike-actions";
+import { ViaAction } from "./via-action";
 import { ApiError, getJson, loadError } from "./get-json";
 import { REFRESH_FAILED, toaster } from "@/lib/toast";
 import { TripEndedSheet } from "./trip-sheet";
@@ -34,10 +35,11 @@ const navigation = [
 ] satisfies { id: Page; label: string; mobile: string; icon: typeof HouseIcon }[];
 const Overview = memo(OverviewPage);
 const StationsPage = memo(StationsMapPage);
+const NO_FAVORITES: number[] = [];
 const mapPages: ReadonlySet<Page> = new Set(["overview", "stations"]);
 const skeletons: Record<Page, () => ReactNode> = { overview: OverviewSkeleton, trips: TripsSkeleton, stats: StatsSkeleton, points: PointsSkeleton, stations: StationsSkeleton, account: AccountSkeleton };
 const logoutSchema = z.object({ remoteLogout: z.boolean().optional() });
-const remoteLogoutUnconfirmed = "Déconnexion effectuée. Vélo’v ne l’a pas encore confirmée.";
+const remoteLogoutUnconfirmed = "La déconnexion est faite sur ce navigateur, mais Vélo’v ne l’a pas encore confirmée.";
 type State = { kind: "signedOut"; message: string | null } | { kind: "guest" } | { kind: "loading" } | { kind: "ready"; data: Dashboard } | ({ kind: "error" } & LoadError);
 
 function pageFromHash(): Page {
@@ -61,7 +63,7 @@ function subscribeHash(changed: () => void) {
 export function Companion({ start }: { start: StartMode }) {
   const [state, setState] = useState<State>(start === "session" ? { kind: "loading" } : start === "guest" ? { kind: "guest" } : { kind: "signedOut", message: null });
   const page = useSyncExternalStore(subscribeHash, pageFromHash, () => null);
-  const { resource: stations, pending: stationsPending, inFlight: stationsInFlight, reload: reloadStations } = useStations();
+  const { resource: stations, pending: stationsPending, inFlight: stationsInFlight, reload: reloadStations } = useStations(state.kind !== "signedOut" && state.kind !== "guest");
   const [refreshing, setRefreshing] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -69,6 +71,8 @@ export function Companion({ start }: { start: StartMode }) {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [unlocking, setUnlocking] = useState<Booking | null>(null);
   const [ended, setEnded] = useState<Trip | null>(null);
+  const [released, setReleased] = useState<Release | null>(null);
+  const [standsAsked, setStandsAsked] = useState(0);
   const watch = useRef<ReturnType<typeof createDockWatch> | null>(null);
   const dockedTrips = useRef(new Set<string>());
   const greeted = useRef(false);
@@ -104,12 +108,13 @@ export function Companion({ start }: { start: StartMode }) {
     setBookings([]);
     setEnded(null);
     setUnlocking(null);
+    setReleased(null);
     setState({ kind: "signedOut", message: "Votre session a expiré. Reconnectez-vous." });
   }, []);
   const email = state.kind === "ready" ? state.data.profile.email : null;
   const emailKey = useAccountKey(email ?? "");
   useEffect(() => { shownAccount.current = email ? emailKey : null; }, [email, emailKey]);
-  const account = useMemo(() => ({ email, bookings, changed: () => { forgetStats(); void loadBookings(); }, unlocked: (tripId: string | null, bikeNumber: number) => watch.current?.follow(tripId, bikeNumber), expired: expire }), [email, bookings, loadBookings, expire]);
+  const account = useMemo(() => ({ email, bookings, changed: () => { forgetStats(); void loadBookings(); }, unlocked: (tripId: string | null, bikeNumber: number) => watch.current?.follow(tripId, bikeNumber), released: setReleased, expired: expire }), [email, bookings, loadBookings, expire]);
 
   const [dashboard] = useState(() => createRevisionLoader<Dashboard>(async () => {
     const stamp = session.current.stamp();
@@ -200,6 +205,7 @@ export function Companion({ start }: { start: StartMode }) {
     session.current.end();
     setEnded(null);
     setUnlocking(null);
+    setReleased(null);
     forgetStats();
     setState({ kind: "loading" });
     dashboard.bump();
@@ -224,7 +230,7 @@ export function Companion({ start }: { start: StartMode }) {
     setLogoutError(null);
     try {
       const response = await fetch("/api/auth/logout", { method: "POST", signal: AbortSignal.timeout(25_000) });
-      if (!response.ok) throw new Error("Déconnexion impossible.");
+      if (!response.ok) throw new Error("logout");
       const answer = logoutSchema.safeParse(await response.json().catch(() => null));
       session.current.close();
       watch.current?.stop();
@@ -234,11 +240,12 @@ export function Companion({ start }: { start: StartMode }) {
       void operations.drop("profile:");
       setEnded(null);
       setUnlocking(null);
+      setReleased(null);
       setState({ kind: "signedOut", message: answer.success && answer.data.remoteLogout === false ? remoteLogoutUnconfirmed : null });
       window.location.hash = "";
     } catch {
       session.current.end();
-      setLogoutError("Déconnexion impossible. Réessayez.");
+      setLogoutError("La déconnexion n’a pas abouti. Réessayez.");
       void loadDashboard();
     } finally {
       setLoggingOut(false);
@@ -247,20 +254,23 @@ export function Companion({ start }: { start: StartMode }) {
 
   if (state.kind === "guest") return <GuestApp onSignIn={signIn}/>;
   if (state.kind === "signedOut") return (
-    <Login key={state.message ?? ""} onConnected={connected} onGuest={continueAsGuest} notice={state.message}/>
+    <><title>Connexion | Vélo’v+</title><Login key={state.message ?? ""} onConnected={connected} onGuest={continueAsGuest} notice={state.message}/></>
   );
 
   const data = state.kind === "ready" ? state.data : null;
-  const name = data ? formatName(`${data.profile.firstName} ${data.profile.lastName}`) : "";
-  const initial = data ? formatName(data.profile.firstName).charAt(0) || null : null;
   const label = page ? navigation.find((item) => item.id === page)?.label : "\u00a0";
+  const stationData = stations.kind === "ready" ? stations.data : null;
+  const freshAt = page === "stations" || state.kind === "error" ? stationData?.updatedAt : data?.updatedAt;
+  const trip = data?.ongoing?.[0];
   const PageSkeleton = page ? skeletons[page] : () => null;
 
   return (
     <BookingsContext.Provider value={account}>
+      <title>{page ? `${label} | Vélo’v+` : "Vélo’v+"}</title>
       <div className="app-layout">
-        <a className="skip-link" href="#main-content">Aller au contenu</a>
+        <SkipLink/>
         <aside className="sidebar">
+          <Brand/>
           <nav className="main-navigation" aria-label="Navigation principale">
             {navigation.map((item) => {
               const Icon = item.icon;
@@ -273,29 +283,36 @@ export function Companion({ start }: { start: StartMode }) {
             })}
           </nav>
           <div className="sidebar-bottom">
-            <button className="sidebar-user" aria-label={name ? `Compte de ${name}` : "Compte"} title={name || undefined} onClick={() => navigate("account")}>
-              <UserCircleIcon size={22} weight="light" aria-hidden="true"/>
-            </button>
-            <button className="icon-button" aria-label="Se déconnecter" onClick={openLogout}>
-              <SignOutIcon size={20} weight="light"/>
-            </button>
+            <button className="nav-link" onClick={openLogout}><SignOutIcon size={21} weight="light" aria-hidden="true"/>Se déconnecter</button>
           </div>
         </aside>
         <div className="app-main">
           <header className="app-header">
-            <h1>{label}</h1>
+            <PageHeading title={label} freshAt={freshAt ?? null}/>
             <div className="header-actions">
-              <button className="icon-button" title={data ? `Actualisé à ${formatDate(data.updatedAt, { hour: "2-digit", minute: "2-digit" })}` : "Actualiser"}
+              <button className="icon-button" title="Actualiser"
                 aria-label="Actualiser mon compte" onClick={refreshAll} disabled={refreshing}>
                 <ArrowClockwiseIcon className={refreshing ? "spin" : ""} size={20} weight="light"/>
               </button>
-              <button className="user-avatar" onClick={() => navigate("account")} aria-label={name ? `Mon compte, ${name}` : "Mon compte"} title={name || undefined}>{initial ?? <UserCircleIcon size={22} weight="light" aria-hidden="true"/>}</button>
+              <button className="icon-button header-logout" title="Se déconnecter" aria-label="Se déconnecter" onClick={openLogout}>
+                <SignOutIcon size={20} weight="light"/>
+              </button>
             </div>
           </header>
-          <main id="main-content" className="main-content">
+          <main id="main-content" className="main-content" tabIndex={-1}>
+            {trip && data ? (
+              <OngoingBanner trip={trip} onFindStand={() => { setStandsAsked((asked) => asked + 1); navigate("stations"); }}>
+                <ViaAction stations={stationData?.stations ?? []} account={data.profile.email} tripId={trip.id}/>
+              </OngoingBanner>
+            ) : null}
             {bookings.map((booking) => <BookingBanner key={booking.id} booking={booking} onUnlock={() => setUnlocking(booking)}/>)}
             {state.kind === "loading" ? <div className="page-slot"><PageSkeleton/></div> :state.kind === "error" ? (
-              <LoadFailure failure={state} layout="page" pending={refreshing} onRetry={() => void loadDashboard()}/>
+              page && mapPages.has(page) ? (
+                <BookingsContext.Provider value={null}>
+                  <LoadFailure failure={state} layout="banner" pending={refreshing} onRetry={() => void loadDashboard()}> Les stations restent disponibles.</LoadFailure>
+                  <div className="page-slot"><StationsPage resource={stations} reload={reloadStations} reloading={stationsPending} favorites={NO_FAVORITES} account={null} onFavorite={null}/></div>
+                </BookingsContext.Provider>
+              ) : <LoadFailure failure={state} layout="page" pending={refreshing} onRetry={() => void loadDashboard()}/>
             ) : (
               <>
                 {state.data.warnings.length ? (
@@ -305,11 +322,11 @@ export function Companion({ start }: { start: StartMode }) {
                   </details>
                 ) : null}
                 {kept.has("overview") ? <div className="page-slot" hidden={page !== "overview"}><Overview data={state.data} stations={stations} navigate={navigate} reload={reloadStations} reloading={stationsPending}/></div> : null}
-                {kept.has("stations") ? <div className="page-slot" hidden={page !== "stations"}><StationsPage resource={stations} reload={reloadStations} reloading={stationsPending} favorites={state.data.profile.favorites} account={state.data.profile.email} onFavorite={setFavorite}/></div> : null}
+                {kept.has("stations") ? <div className="page-slot" hidden={page !== "stations"}><StationsPage resource={stations} reload={reloadStations} reloading={stationsPending} favorites={state.data.profile.favorites} account={state.data.profile.email} onFavorite={setFavorite} standsAsked={standsAsked}/></div> : null}
                 {page === "trips" ? <TripsPage data={state.data}/>
                     : page === "stats" ? <StatsPage account={state.data.profile.email}/>
                     : page === "points" ? <PointsPage data={state.data} onAutoSpend={setAutoSpend} onChanged={() => { forgetStats(); void loadDashboard(); }}/>
-                      : page === "account" ? <AccountPage data={state.data} onLogout={openLogout} onSaved={() => void loadDashboard()}/> : null}
+                      : page === "account" ? <AccountPage data={state.data} onSaved={() => void loadDashboard()}/> : null}
               </>
             )}
           </main>
@@ -339,6 +356,7 @@ export function Companion({ start }: { start: StartMode }) {
           </Modal>
         ) : null}
         {unlocking ? <UnlockModal booking={unlocking} onClose={() => setUnlocking(null)}/> : null}
+        {released ? <ReleaseSheet release={released} onClose={() => setReleased(null)}/> : null}
         {ended ? <TripEndedSheet trip={ended} onClose={() => setEnded(null)}/> : null}
       </div>
     </BookingsContext.Provider>

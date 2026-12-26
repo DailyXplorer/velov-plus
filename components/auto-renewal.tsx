@@ -46,7 +46,7 @@ export function AutoRenewal({ subscriptionId, account, value, allowed, onSaved }
         const data: unknown = await response.json().catch(() => null);
         const parsed = autoRenewalResultSchema.safeParse(data);
         const error = errorSchema.safeParse(data);
-        return response.ok && parsed.success ? parsed.data : failed(response.status, error.success ? error.data.code ?? "unavailable" : "local.unreadable", error.success ? error.data.error : "Réponse inattendue. La modification a peut-\u2060être été prise en compte.");
+        return response.ok && parsed.success ? parsed.data : failed(response.status, error.success ? error.data.code ?? "unavailable" : "local.unreadable", error.success ? error.data.error : "La réponse de Vélo’v n’a pas pu être lue. La modification a peut-\u2060être été prise en compte.");
       } catch (error) {
         return { ...networkFailure("Vélo’v ne répond pas. La modification a peut-\u2060être été prise en compte.", error, startedAt), autoRenewal: null, autoRenewalAllowed: false, verified: false };
       }

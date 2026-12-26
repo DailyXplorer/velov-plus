@@ -82,13 +82,13 @@ export async function postRating({ accountId, tripId, body, token, identity }: {
 }
 
 const releaseCodes: Record<string, string> = {
-  "trips.exception.bookings.already.reserved": "Vélo réservé par un autre usager. Choisissez-en un autre.",
-  "trips.exception.invalid.customer.maxBikesRented": "Impossible de libérer le vélo, un autre trajet est en cours.",
-  "kiwi.exception.customer.rent.time.limit": "Délai entre deux courses non écoulé.",
-  "kiwi.exception.customer.insuffisant.right": "Abonnement hors validité.",
+  "trips.exception.bookings.already.reserved": "Ce vélo est réservé par un autre usager. Choisissez-en un autre.",
+  "trips.exception.invalid.customer.maxBikesRented": "Vous avez déjà un trajet en cours. Terminez-le avant de prendre un autre vélo.",
+  "kiwi.exception.customer.rent.time.limit": "Il faut attendre un peu entre deux trajets. Réessayez dans quelques minutes.",
+  "kiwi.exception.customer.insuffisant.right": "Votre abonnement n’est pas valide en ce moment.",
   "kiwi.exception.customer.paymentmode.not.valid": "Veuillez mettre à jour votre mode de paiement.",
-  "kiwi.exception.no.release.bike": "Problème technique lors de la libération du vélo.",
-  "trips.exception.invalid.customer.credit": "Crédit du compte insuffisant pour libérer un vélo."
+  "kiwi.exception.no.release.bike": "Un problème technique empêche de libérer ce vélo.",
+  "trips.exception.invalid.customer.credit": "Le crédit de votre compte ne suffit pas pour prendre un vélo."
 };
 const releaseStates: Record<string, string> = {
   ABORT: "Le déverrouillage a été annulé.",

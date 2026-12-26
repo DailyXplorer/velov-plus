@@ -49,7 +49,7 @@ Rules for anyone, human or coding agent, who changes this repo. Product and desi
 
 ## Owner choices that override reviewers
 
-These are intentional, not defects: no visible keyboard-focus indicator; fixed font sizes (no Dynamic Type scaling); a paid invite code stays displayed, with a copy button; navigation labels are not uppercase; Liquid Glass on iOS floating chrome.
+These are intentional, not defects: fixed font sizes (no Dynamic Type scaling); a paid invite code stays displayed, with a copy button; navigation labels are not uppercase; Liquid Glass on iOS floating chrome.
 
 ## Local development
 

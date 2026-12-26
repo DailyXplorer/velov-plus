@@ -42,7 +42,7 @@ test("a confirmed action closes its dialog: no success panel, no second button t
   for (const file of dialogs) {
     const component = source(`components/${file}.tsx`);
     assert.doesNotMatch(component, success, file);
-    if (file !== "invite-friend") assert.doesNotMatch(component.replace(/(?:isUncertain\(failure\)|uncertain(?: && failure)?|step\.kind === "uncertain") \? (?:<>)?<Button variant="\w+"(?: disabled=\{\w+\})? onClick=\{\w+\}>Fermer</g, ""), />Fermer<|"Fermer" :/, file);
+    if (file !== "invite-friend" && file !== "bike-actions") assert.doesNotMatch(component.replace(/(?:isUncertain\(failure\)|uncertain(?: && failure)?|step\.kind === "uncertain") \? (?:<>)?<Button variant="\w+"(?: disabled=\{\w+\})? onClick=\{\w+\}>Fermer</g, ""), />Fermer<|"Fermer" :/, file);
   }
 });
 
@@ -68,7 +68,7 @@ test("no screen renders a technical line: it goes to the browser console only", 
 });
 
 test("after a failure whose outcome is uncertain, the dialog says so and offers Fermer alone, never Confirmer again", () => {
-  for (const file of ["bike-actions", "invite-friend", "contact-support", "via-action"]) {
+  for (const file of ["invite-friend", "contact-support", "via-action"]) {
     const component = source(`components/${file}.tsx`);
     assert.match(component, /isUncertain\(\w+\) \? <p className="uncertain-note">\{[^}]*UNCERTAIN/, file);
   }
@@ -76,9 +76,13 @@ test("after a failure whose outcome is uncertain, the dialog says so and offers 
     assert.match(source(`components/${file}.tsx`), new RegExp(`\\{failure && isUncertain\\(failure\\) \\? <><Button variant="ghost" onClick=\\{\\w+\\}>Fermer<\\/Button><Button variant="secondary" onClick=\\{\\w+\\}>${again}<\\/Button><\\/> : <>[\\s\\S]*?>Confirmer<\\/Button><\\/>\\}`), file);
   }
   const bike = source("components/bike-actions.tsx");
-  assert.match(bike, /\{uncertain \? <><Button variant="ghost" onClick=\{onClose\}>Fermer<\/Button><Button variant="secondary" pending=\{checking\} onClick=\{onVerify\}>Vérifier<\/Button><\/> : <>[\s\S]*?>Confirmer<\/Button>\s*<\/>\}/);
-  assert.match(bike, /uncertain=\{failure !== null && isUncertain\(failure\)\}/);
-  assert.match(bike, /step\.action === "unlock" \? UNCERTAIN_UNLOCK : UNCERTAIN/);
+  const states = /if \(failure && isUncertain\(failure\)\) return \(([\s\S]*?)\n  \);\n  if \(failure\) \{([\s\S]*?)\n  \}\n  return \(([\s\S]*?)\n  \);/.exec(bike);
+  assert.ok(states, "uncertain, refused and first question are three separate screens");
+  assert.match(states[1], /onClick=\{onClose\}>Fermer<\/Button><Button pending=\{checking\} onClick=\{onVerify\}>Vérifier</);
+  assert.doesNotMatch(states[1], /onConfirm|Confirmer|Réessayer/, "an unknown result never offers to send again");
+  assert.match(states[2], /onClick=\{onOther\}>Choisir un autre vélo</);
+  assert.match(states[2], /onClick=\{onConfirm\}>Réessayer</);
+  assert.match(states[3], /onClick=\{onCancel\}>Annuler<[\s\S]*onClick=\{onConfirm\}>Confirmer</);
   assert.match(bike, /if \(action === "book" && isUncertain\(outcome\)\) account\?\.changed\(\);/);
   const invite = source("components/invite-friend.tsx");
   assert.match(invite, /const settled = shown !== null && \(shown\.ok \|\| isUncertain\(shown\)\)/);
@@ -103,11 +107,11 @@ test("a successful rating shows nothing: the trip-ended sheet closes and the det
 
 test("the unlock instruction is given before confirming, since the sheet closes on success", () => {
   const bike = source("components/bike-actions.tsx");
-  assert.match(bike, /60 secondes pour appuyer sur le bouton de la borne et retirer le vélo/);
+  assert.match(bike, /Vous aurez ensuite \{RELEASE_SECONDS\}\s?secondes pour appuyer sur le bouton de la borne et retirer le vélo/);
   assert.match(bike, /<p className=\"bike-action-place\">\{place\.stationName\} · Borne \{place\.standNumber\}<\/p>/);
   assert.match(bike, /`Déverrouiller le vélo \$\{place\.bikeNumber\}\s\?`/);
   assert.match(bike, /onDone\(\);/);
-  assert.match(source("components/station-bikes.tsx"), /<StationActions bike=\{opened\.bike\} station=\{station\} onDone=\{onClose\}\/>/);
+  assert.match(source("components/station-bikes.tsx"), /<StationActions bike=\{opened\.bike\} station=\{station\} onDone=\{onClose\} onOther=\{\(\) => \{ back\(\); void load\(\); \}\}\/>/);
 });
 
 test("F1: unlock and booking go through the shared operation store, and the drawers cannot close while sending", () => {

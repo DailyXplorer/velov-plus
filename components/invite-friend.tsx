@@ -35,7 +35,7 @@ export function InviteFriend({ cost, balance, account, onChanged }: { onChanged:
     void promoStorageKey(account).then((key) => {
       const existing = readPromoCodes(localStorage, key);
       if (active) { setCodes(existing); setStorageKey(key); }
-    }).catch(() => { if (active) setWarning("Impossible de lire les codes enregistrés sur ce navigateur."); });
+    }).catch(() => { if (active) setWarning("Les codes enregistrés sur ce navigateur n’ont pas pu être lus."); });
     return () => { active = false; };
   }, [account]);
 
@@ -53,7 +53,7 @@ export function InviteFriend({ cost, balance, account, onChanged }: { onChanged:
         const response = await fetch("/api/account/promocode", { method: "POST", headers: { "Content-Type": "application/json", [ACCOUNT_HEADER]: digest }, body: JSON.stringify({ expectedCost: cost }), signal: AbortSignal.timeout(40_000) });
         const data: unknown = await response.json().catch(() => null);
         const parsed = promoResultSchema.safeParse(data);
-        const answer: PromoResult = parsed.success ? parsed.data : { ...routeFailure(response.status, data, "Réponse inattendue. Vos points ont peut-\u2060être été débités."), promoCode: null };
+        const answer: PromoResult = parsed.success ? parsed.data : { ...routeFailure(response.status, data, "La réponse de Vélo’v n’a pas pu être lue. Vos points ont peut-\u2060être été débités."), promoCode: null };
         if (answer.promoCode) {
           const saved = { code: answer.promoCode, createdAt: new Date().toISOString() };
           setCodes((current) => current.some((item) => item.code === saved.code) ? current : [...current, saved]);
@@ -105,7 +105,7 @@ export function InviteFriend({ cost, balance, account, onChanged }: { onChanged:
 
   async function copy(code: string) {
     try { await navigator.clipboard.writeText(code); setCopied(code); }
-    catch { toaster.show("Copie impossible. Sélectionnez le code pour le copier."); }
+    catch { toaster.show("Le code n’a pas pu être copié. Sélectionnez-le pour le copier vous-même."); }
   }
   const pending = operation?.status === "sending";
   const blocked = pending && sendingHere;
@@ -116,7 +116,7 @@ export function InviteFriend({ cost, balance, account, onChanged }: { onChanged:
   const shownCost = heldCost ?? cost;
   const costText = shownCost !== null ? formatCountSans(shownCost) : "—";
   const canObtain = cost !== null && storageKey !== null && operationKey !== null && balance !== null && balance >= cost && Number.isSafeInteger(cost) && cost >= 0;
-  const codeList = codes.length ? <div className="promo-codes"><p className="metric-label">Code à transmettre à votre ami</p>{codes.map((entry) => <div className="promo-code" key={entry.code}><code>{entry.code}</code><Button variant="secondary" onClick={() => void copy(entry.code)}><CopyIcon size={16} aria-hidden="true"/>{copied === entry.code ? "Copié" : "Copier"}</Button></div>)}<small className="soon-note">Enregistré sur ce navigateur.</small></div> : null;
+  const codeList = codes.length ? <div className="promo-codes"><p className="metric-label">Code à transmettre à votre ami</p>{codes.map((entry) => <div className="promo-code" key={entry.code}><code>{entry.code}</code><Button variant="secondary" onClick={() => void copy(entry.code)}><CopyIcon size={16} aria-hidden="true"/>{copied === entry.code ? "Copié" : "Copier"}</Button></div>)}<small className="soon-note">{codes.length > 1 ? "Ces codes sont enregistrés sur ce navigateur." : "Ce code est enregistré sur ce navigateur."}</small></div> : null;
   return <>
     <div className="soon-row invite-row">
       <div><span className="metric-label">Inviter un ami</span><p>Échangez vos points contre un code à offrir à un ami.</p>{cost === null ? <small className="soon-note">L’offre est momentanément indisponible.</small> : null}{cost !== null && balance !== null && balance < cost ? <small className="soon-note">Il vous manque {formatCountSans(cost - balance)} points.</small> : null}</div>
@@ -128,7 +128,7 @@ export function InviteFriend({ cost, balance, account, onChanged }: { onChanged:
       <div className="modal-heading"><h2 id={titleId}>{shown?.ok ? "Votre code" : "Obtenir un code ?"}</h2><button className="icon-button" disabled={blocked} aria-label="Fermer" onClick={close}><XIcon size={20}/></button></div>
       {shown?.ok ? null : <p>{costText} points sont débités dès la création du code, même s’il n’est jamais utilisé.</p>}
       {verification?.kind === "debited" ? <p className="form-error" role="status">Vos points ont été débités, mais aucun code n’a été reçu. Contactez le service client pour le récupérer.</p>
-        : shown ? <><p className={shown.ok ? "write-done" : "form-error"} role="status">{shown.ok ? "Code créé. Copiez-le pour l’envoyer à votre ami." : shown.message}</p>{isUncertain(shown) ? <p className="uncertain-note">{UNCERTAIN}</p> : null}{codeList}</> : null}
+        : shown ? <><p className={shown.ok ? "write-done" : "form-error"} role="status">{shown.ok ? "Votre code est prêt. Copiez-le pour l’envoyer à votre ami." : shown.message}</p>{isUncertain(shown) ? <p className="uncertain-note">{UNCERTAIN}</p> : null}{codeList}</> : null}
       {verification?.kind === "not-debited" ? <p className="soon-note" role="status">Votre historique complet ne montre aucun débit de {costText} points depuis la demande.</p> : null}
       {verification?.kind === "unknown" ? <p className="soon-note" role="status">Votre historique de points ne permet pas encore d’exclure un débit. Vérifiez de nouveau dans quelques minutes ou écrivez au service client.</p> : null}
       {verification?.kind === "failed" ? <p className="form-error" role="alert">Votre historique de points n’a pas pu être lu. Réessayez dans un instant.</p> : null}

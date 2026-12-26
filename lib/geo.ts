@@ -41,7 +41,7 @@ export async function findPosition(geolocation: Locator) {
 
 const failureMessages: Record<number, string> = {
   [PERMISSION_DENIED]: "Autorisez la localisation dans votre navigateur pour trouver les stations autour de vous.",
-  [POSITION_UNAVAILABLE]: "Position introuvable pour le moment.",
+  [POSITION_UNAVAILABLE]: "Votre position est introuvable pour le moment.",
   [TIMEOUT]: "La localisation a pris trop de temps. Réessayez."
 };
 
@@ -59,7 +59,7 @@ export async function describeLocationFailure(error: unknown, browser: Browser) 
   const { code, message } = (error ?? {}) as Partial<PositionFailure>;
   const permission = await Promise.resolve().then(() => browser.permissions?.query({ name: "geolocation" })).then((status) => status?.state, () => undefined);
   const technical = [code != null && `Code ${code}`, message, shortAgent(browser.userAgent), permission && `Permission ${permission}`].filter(Boolean).join(" · ");
-  return { message: failureMessages[code ?? 0] ?? "Impossible de vous localiser pour le moment.", technical };
+  return { message: failureMessages[code ?? 0] ?? "Nous n’avons pas pu vous localiser. Réessayez dans un instant.", technical };
 }
 
 export async function reportLocationFailure(error: unknown) {

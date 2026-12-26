@@ -55,3 +55,9 @@ export function createThrottle(run: () => Promise<void>, gap = REFRESH_INTERVAL,
     return current;
   };
 }
+
+export const STALE_AFTER = 60_000;
+
+export function isStale(loadedAt: number | null, now = Date.now()) {
+  return loadedAt !== null && now - loadedAt > STALE_AFTER;
+}

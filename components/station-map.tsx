@@ -6,6 +6,7 @@ import "leaflet/dist/leaflet.css";
 import type { Point } from "@/lib/geo";
 import type { Station } from "@/lib/models";
 import { whenIdle } from "@/lib/idle";
+import { type PinMetric, pinCount, pinLabel } from "@/lib/station-filter";
 
 export type UserPosition = Point & { accuracy: number };
 
@@ -16,28 +17,26 @@ type StationMapProps = {
   onClear?: () => void;
   userPosition?: UserPosition | null;
   fit?: Point[] | null;
+  metric?: PinMetric;
 };
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 type Pin = { station: Station; total: number; marker: L.Marker | null };
 
+const BOLT = '<i><svg viewBox="0 0 24 24" width="10" height="10" aria-hidden="true"><path fill="currentColor" d="M13 2 5 13.5h6L10 22l9-12h-6.5z"/></svg></i>';
 const icons = new Map<string, L.DivIcon>();
-function pinIcon(total: number, selected: boolean) {
-  const key = `${total}:${selected}`;
+function pinIcon(total: number, selected: boolean, metric: PinMetric) {
+  const key = `${total}:${selected}:${metric}`;
   let icon = icons.get(key);
   if (!icon) {
-    icon = L.divIcon({ className: "station-pin-wrap", html: `<span class="station-pin${total === 0 ? " station-pin-empty" : ""}${selected ? " station-pin-selected" : ""}">${total}</span>`, iconSize: [34, 34], iconAnchor: [17, 17] });
+    icon = L.divIcon({ className: "station-pin-wrap", html: `<span class="station-pin${total === 0 ? " station-pin-empty" : ""}${selected ? " station-pin-selected" : ""} is-${metric}">${total}${metric === "electrical" ? BOLT : ""}</span>`, iconSize: [34, 34], iconAnchor: [17, 17] });
     icons.set(key, icon);
   }
   return icon;
 }
 
-function pinTitle(station: Station, total: number) {
-  return `${station.name}, ${total} vélo${total > 1 ? "s" : ""}`;
-}
-
-export default function StationMap({ stations, selected, onSelect, onClear, userPosition, fit }: StationMapProps) {
+export default function StationMap({ stations, selected, onSelect, onClear, userPosition, fit, metric = "bikes" }: StationMapProps) {
   const element = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const pins = useRef(new Map<string, Pin>());
@@ -49,12 +48,15 @@ export default function StationMap({ stations, selected, onSelect, onClear, user
   const current = useRef(stations);
   current.current = stations;
   const shown = useRef<string | null>(null);
+  const kind = useRef(metric);
+  kind.current = metric;
+  const drawn = useRef(metric);
 
   useEffect(() => {
     if (!element.current) return;
     const instance = L.map(element.current, { center: [45.7576, 4.832], zoom: 15, zoomControl: false, attributionControl: false, scrollWheelZoom: true, wheelPxPerZoomLevel: 90 });
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(instance);
-    L.control.zoom({ position: "topright" }).addTo(instance);
+    L.control.zoom({ position: "topright", zoomInTitle: "Zoomer", zoomOutTitle: "Dézoomer" }).addTo(instance);
     instance.on("click", () => clear.current?.());
     map.current = instance;
     const show = (margin: number) => {
@@ -66,7 +68,7 @@ export default function StationMap({ stations, selected, onSelect, onClear, user
       for (const [id, pin] of pins.current) {
         const at: L.LatLngTuple = [pin.station.lat, pin.station.lon];
         if (!pin.marker && near.contains(at)) {
-          pin.marker = L.marker(at, { icon: pinIcon(pin.total, shown.current === id), title: pinTitle(pin.station, pin.total), keyboard: true })
+          pin.marker = L.marker(at, { icon: pinIcon(pin.total, shown.current === id, kind.current), title: pinLabel(pin.station, kind.current), keyboard: false })
             .on("click", () => select.current(id)).addTo(instance);
         } else if (pin.marker && !kept.contains(at)) {
           pin.marker.remove();
@@ -119,28 +121,29 @@ export default function StationMap({ stations, selected, onSelect, onClear, user
       pins.current.delete(id);
     }
     for (const [id, station] of open) {
-      const total = station.mechanical + station.electrical;
+      const total = pinCount(station, metric);
       const pin = pins.current.get(id);
       if (!pin) { pins.current.set(id, { station, total, marker: null }); continue; }
-      const previous = pin.station;
+      const { station: previous, total: before } = pin;
       pin.station = station;
       pin.total = total;
       if (!pin.marker) continue;
       if (previous.lat !== station.lat || previous.lon !== station.lon) pin.marker.setLatLng([station.lat, station.lon]);
-      if (previous.mechanical + previous.electrical !== total || previous.name !== station.name) {
-        pin.marker.options.title = pinTitle(station, total);
-        pin.marker.setIcon(pinIcon(total, shown.current === id));
+      if (before !== total || drawn.current !== metric || previous.name !== station.name) {
+        pin.marker.options.title = pinLabel(station, metric);
+        pin.marker.setIcon(pinIcon(total, shown.current === id, metric));
       }
     }
+    drawn.current = metric;
     place.current();
-  }, [stations]);
+  }, [stations, metric]);
 
   useEffect(() => {
     if (shown.current === selected) return;
     const previous = shown.current ? pins.current.get(shown.current) : undefined;
-    previous?.marker?.setIcon(pinIcon(previous.total, false));
+    previous?.marker?.setIcon(pinIcon(previous.total, false, kind.current));
     const next = selected ? pins.current.get(selected) : undefined;
-    next?.marker?.setIcon(pinIcon(next.total, true));
+    next?.marker?.setIcon(pinIcon(next.total, true, kind.current));
     shown.current = selected;
   }, [selected]);
 

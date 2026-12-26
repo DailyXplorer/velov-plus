@@ -67,10 +67,10 @@ export function StatsView({ stats }: { stats: Stats }) {
       <div className="filter-line">
         <SelectField label="Période" hideLabel value={period} onChange={setPeriod} options={periods}/>
       </div>
-      {!stats.complete ? <small className="soon-note" role="status">Historique partiel</small> : null}
+      {!stats.complete ? <small className="soon-note" role="status">Votre historique n’est pas encore complet.</small> : null}
       <Headline data={data} balance={stats.balance}/>
       {!data.trips ? (
-        <EmptyState>{ever ? "Aucun trajet sur cette période." : "Vos statistiques apparaîtront après votre premier trajet."}</EmptyState>
+        <EmptyState>{ever ? "Vous n’avez fait aucun trajet sur cette période." : "Vos statistiques apparaîtront après votre premier trajet."}</EmptyState>
       ) : (
         <div className="stat-grid">
           <Panel title={data.series.unit === "day" ? "Temps à vélo par jour" : "Temps à vélo par mois"} full><MinutesChart data={data}/></Panel>
@@ -121,7 +121,7 @@ export function StatsSkeleton() {
 function ChartSkeleton({ height, plotTop = 0, className = "" }: { height: number | ((width: number) => number); plotTop?: number; className?: string }) {
   const [ref, width] = useWidth();
   const pixels = typeof height === "number" ? height : width ? height(width) : 0;
-  return <div className={`chart skeleton ${className}`} ref={ref} style={{ height: pixels || undefined, marginTop: TIP_BAND + PLOT_GAP - plotTop }} aria-hidden="true"/>;
+  return <div className={`chart skeleton ${className}`} ref={ref} style={{ height: pixels || undefined, marginTop: PLOT_GAP - plotTop }} aria-hidden="true"/>;
 }
 
 function Headline({ data, balance }: { data: PeriodStats; balance: number | null }) {
@@ -173,7 +173,6 @@ function useWidth() {
 
 type Tip = { x: number; y?: number; content: ReactNode };
 const TIP_GAP = 10;
-const TIP_BAND = 42;
 const PLOT_GAP = 16;
 
 function placeTip(tip: HTMLElement, chart: HTMLElement, x: number, bottom: number) {
@@ -225,7 +224,7 @@ function Chart({ label, height, plotTop = 0, table, hit, tip, children }: {
     if (tipRef.current && ref.current && shown) placeTip(tipRef.current, ref.current, shown.x, tipBottom);
   });
   return (
-    <div className="chart" ref={ref} style={{ height: pixels || undefined, marginTop: TIP_BAND + PLOT_GAP - plotTop }} onPointerMove={move} onPointerDown={press}
+    <div className="chart" ref={ref} style={{ height: pixels || undefined, marginTop: PLOT_GAP - plotTop }} onPointerMove={move} onPointerDown={press}
       onPointerLeave={(event) => { if (event.pointerType === "mouse") { under.current = null; setActive(null); } }}>
       {width ? <svg width={width} height={pixels} role="img" aria-label={label}>{children(width, active)}</svg> : null}
       {shown?.y != null ? <div className="chart-guide" style={{ left: shown.x - .5, top: tipBottom, height: shown.y - tipBottom }} aria-hidden="true"/> : null}

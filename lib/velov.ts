@@ -91,7 +91,7 @@ async function currentSubscriptionId(account: string, session: Session) {
   return subscriptions.find((subscription) => subscription.id && !subscription.isLocked && (subscription.periods?.length ?? 0) > 0)?.id ?? null;
 }
 
-const noSubscription = () => refusal("local.no.subscription", "Aucun abonnement valide : achetez un ticket ou un abonnement dans l’app Vélo’v.");
+const noSubscription = () => refusal("local.no.subscription", "Vous n’avez pas d’abonnement valide. Achetez un ticket ou un abonnement dans l’app Vélo’v.");
 
 async function stationsByNumber() {
   try { return new Map((await getStations()).stations.map((station) => [station.number, station])); }
@@ -287,7 +287,7 @@ export async function consumePromoCode(session: Session, expectedCost: number) {
   ]));
   const rule = config.find((entry) => entry.name === PROMOCODE_REWARD && entry.enable);
   if (!rule || rule.reward !== expectedCost) return { ...refusal("local.promo.price.changed", "L’offre a changé. Actualisez la page avant de confirmer."), promoCode: null };
-  if (rewards.balance < rule.reward) return { ...refusal("local.promo.balance", "Votre solde de points est insuffisant."), promoCode: null };
+  if (rewards.balance < rule.reward) return { ...refusal("local.promo.balance", "Votre solde de points ne suffit pas."), promoCode: null };
   return postPromoCode(auth);
 }
 

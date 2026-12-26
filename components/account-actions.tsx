@@ -7,7 +7,7 @@ import { ADDRESS_MAX, NAME_MAX, type Dashboard, type Outcome, type ProfileBody, 
 import { type Draft, changesOf, countries, countryName, draftOf } from "@/lib/profile-draft";
 import { type Check, UNCERTAIN, UNVERIFIED, isUncertain, networkFailure, technicalLine } from "@/lib/outcome";
 import { journal } from "@/lib/journal";
-import { toaster } from "@/lib/toast";
+import { favoriteSaved, toaster } from "@/lib/toast";
 import { ACCOUNT_HEADER, type Operation, blockedMessage, runOnce, settleHeld } from "@/lib/operations";
 import { sessionGate } from "@/lib/session-gate";
 import { autoSpendCheck, favoriteCheck, profileMeta, storedProfileCheck } from "@/lib/checks";
@@ -33,7 +33,7 @@ async function sendWrite(url: string, method: "POST" | "PATCH" | "DELETE", accou
     return { outcome: failure(response.status, error.success ? error.data.code ?? null : null, error.success ? error.data.error : "Le service ne répond pas."), data };
   }
   const outcome = outcomeSchema.safeParse(data);
-  return { outcome: outcome.success ? outcome.data : failure(response.status, "local.unreadable", "Réponse inattendue. La modification a peut-\u2060être été prise en compte."), data };
+  return { outcome: outcome.success ? outcome.data : failure(response.status, "local.unreadable", "La réponse de Vélo’v n’a pas pu être lue. La modification a peut-\u2060être été prise en compte."), data };
 }
 
 type Step = { kind: "confirm" } | { kind: "failed"; outcome: Outcome } | { kind: "notice"; message: string };
@@ -106,6 +106,7 @@ export function AutoSpendSetting({ value, account, onChanged }: { value: boolean
       <div>
         <span className="metric-label">Utilisation automatique</span>
         <strong className="setting-value">{value == null ? "Indisponible pour le moment" : value ? "Activée" : "Désactivée"}</strong>
+        <small className="setting-help">Vos points paient les minutes au-delà du temps gratuit.</small>
       </div>
       {value != null ? <Switch checked={value} label="Utilisation automatique des points" onClick={() => setAsking(true)}/> : null}
       {asking ? (
@@ -131,14 +132,34 @@ export function FavoriteButton({ station, favorite, account, onChanged }: { stat
   const operationKey = digest ? `favorite:${digest}:${station.number}` : null;
   const operation = useOperation(operationKey);
   const next = operation ? operation.meta.wanted === 1 : !favorite;
+  const sending = operation?.status === "sending";
+  const run = async () => (await sendWrite(`/api/account/favorites/${station.number}`, next ? "POST" : "DELETE", digest)).outcome;
+
+  function saved() {
+    onChanged(station.number, next);
+    toaster.confirm(favoriteSaved(station.name, next));
+  }
+
+  async function toggle() {
+    if (!operationKey || sending) return;
+    if (operation) { setAsking(true); return; }
+    const stamp = sessionGate.stamp();
+    const outcome = await runOnce(operations, operationKey, run, { keep: true, meta: { wanted: next ? 1 : 0 } });
+    if (!stamp.live()) return;
+    if (typeof outcome === "string") { const message = blockedMessage(outcome, operations.get(operationKey) !== null); if (message) toaster.show(message); }
+    else if (outcome.ok) saved();
+    else if (isUncertain(outcome)) setAsking(true);
+    else toaster.show(outcome.message ?? "Votre favori n’a pas pu être enregistré. Réessayez.");
+  }
+
   return (
     <>
-      <FavoriteToggle favorite={favorite} onClick={() => setAsking(true)}/>
+      <FavoriteToggle favorite={sending ? next : favorite} pending={sending} onClick={() => void toggle()}/>
       {asking ? (
-        <ConfirmDialog title={next ? "Ajouter aux favoris ?" : "Retirer des favoris ?"} onClose={() => setAsking(false)}
+        <ConfirmDialog title={next ? "Ajouter cette station à vos favoris ?" : "Retirer cette station de vos favoris ?"} onClose={() => setAsking(false)}
           operationKey={operationKey} meta={{ wanted: next ? 1 : 0 }}
-          onDone={() => onChanged(station.number, next)} check={async (held) => favoriteCheck(await readDashboard(digest), station.number, held.meta.wanted === 1)}
-          run={async () => (await sendWrite(`/api/account/favorites/${station.number}`, next ? "POST" : "DELETE", digest)).outcome}/>
+          onDone={saved} check={async (held) => favoriteCheck(await readDashboard(digest), station.number, held.meta.wanted === 1)}
+          run={run}/>
       ) : null}
     </>
   );
@@ -147,7 +168,7 @@ export function FavoriteButton({ station, favorite, account, onChanged }: { stat
 function periodLabel({ start, end }: Receipt) {
   const date = (value: string) => formatDate(value, { day: "numeric", month: "short", year: "numeric" }).replace(/ /g, "\u00a0");
   if (start && end) return `Du ${date(start)} au ${date(end)}`;
-  return start ? `Depuis le ${date(start)}` : end ? `Jusqu’au ${date(end)}` : "Dates inconnues";
+  return start ? `Depuis le ${date(start)}` : end ? `Jusqu’au ${date(end)}` : "Les dates ne sont pas connues";
 }
 
 function ReceiptRow({ receipt }: { receipt: Receipt }) {
