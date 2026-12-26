@@ -56,10 +56,10 @@ test("each code has its own French message, and any other failure a generic one"
   const messages = await Promise.all([denied, unavailable, timeout, { code: 0, message: "" }, null].map(async (error) => (await describeLocationFailure(error, { userAgent: safariMac })).message));
   assert.deepEqual(messages, [
     "Autorisez la localisation dans votre navigateur pour trouver les stations autour de vous.",
-    "Position introuvable pour le moment.",
+    "Votre position est introuvable pour le moment.",
     "La localisation a pris trop de temps. Réessayez.",
-    "Impossible de vous localiser pour le moment.",
-    "Impossible de vous localiser pour le moment."
+    "Nous n’avons pas pu vous localiser. Réessayez dans un instant.",
+    "Nous n’avons pas pu vous localiser. Réessayez dans un instant."
   ]);
 });
 

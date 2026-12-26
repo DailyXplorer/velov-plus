@@ -21,12 +21,12 @@ export function lateCheck(nextCheckAt: string | null, now = Date.now()) {
 function avoidReasons(bike: Bike, now: number) {
   const reasons: string[] = [];
   const idle = hoursSince(bike.lastTripAt, now);
-  if (bike.isReserved) reasons.push("Réservé");
-  if (bike.status != null && bike.status !== "AVAILABLE") reasons.push(bike.statusLabel ? `Indisponible (${bike.statusLabel})` : "Indisponible");
-  if (bike.rating && bike.rating.value < 60 && bike.rating.count >= 5) reasons.push(`Note basse (${outOfFive(bike.rating.value)}/5)`);
-  if (isCheckOverdue(bike, now)) reasons.push("Contrôle en retard");
-  if (bike.type === "electrical" && bike.batteryPercent != null && bike.batteryPercent < 20) reasons.push(`Batterie faible (${bike.batteryPercent} %)`);
-  if (idle != null && idle > 72) reasons.push(`Pas utilisé depuis ${Math.floor(idle / 24)} j`);
+  if (bike.isReserved) reasons.push("Ce vélo est déjà réservé");
+  if (bike.status != null && bike.status !== "AVAILABLE") reasons.push(bike.statusLabel ? `Ce vélo est indisponible (${bike.statusLabel.charAt(0).toLowerCase()}${bike.statusLabel.slice(1)})` : "Ce vélo est indisponible");
+  if (bike.rating && bike.rating.value < 60 && bike.rating.count >= 5) reasons.push(`Ce vélo est mal noté (${outOfFive(bike.rating.value)}/5)`);
+  if (isCheckOverdue(bike, now)) reasons.push("Le contrôle de ce vélo est en retard");
+  if (bike.type === "electrical" && bike.batteryPercent != null && bike.batteryPercent < 20) reasons.push(`La batterie est faible (${bike.batteryPercent}\u00a0%)`);
+  if (idle != null && idle > 72) reasons.push(`Ce vélo n’a pas été utilisé depuis ${Math.floor(idle / 24)}\u00a0jours`);
   return reasons;
 }
 

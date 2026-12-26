@@ -67,10 +67,10 @@ export function StatsView({ stats }: { stats: Stats }) {
       <div className="filter-line">
         <SelectField label="Période" hideLabel value={period} onChange={setPeriod} options={periods}/>
       </div>
-      {!stats.complete ? <small className="soon-note" role="status">Historique partiel</small> : null}
+      {!stats.complete ? <small className="soon-note" role="status">Votre historique n’est pas encore complet.</small> : null}
       <Headline data={data} balance={stats.balance}/>
       {!data.trips ? (
-        <EmptyState>{ever ? "Aucun trajet sur cette période." : "Vos statistiques apparaîtront après votre premier trajet."}</EmptyState>
+        <EmptyState>{ever ? "Vous n’avez fait aucun trajet sur cette période." : "Vos statistiques apparaîtront après votre premier trajet."}</EmptyState>
       ) : (
         <div className="stat-grid">
           <Panel title={data.series.unit === "day" ? "Temps à vélo par jour" : "Temps à vélo par mois"} full><MinutesChart data={data}/></Panel>

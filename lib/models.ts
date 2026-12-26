@@ -70,7 +70,7 @@ export function canRate(trip: Trip, now = Date.now()) {
 export const loginSchema = z.object({ email: z.email().max(254), code: z.string().regex(/^\d{6}$/) });
 
 export function stationTitle(name: string) {
-  return name.replace(/^\d+\s*[-–/]\s*/, "").toLocaleLowerCase("fr-FR")
+  return name.replace(/^\d+\s*[-–/]\s*/, "").replace(/^lyon\s*\(?\s*0?\d{1,2}\s*\)?\s*[-–]\s*/i, "").toLocaleLowerCase("fr-FR")
     .replace(/(^|[\s/(\-’'])(\p{L})/gu, (_, before: string, letter: string) => before + letter.toLocaleUpperCase("fr-FR"))
     .replace(/(\s)([DL])(['’])(?=\p{L})/gu, (_, space: string, letter: string, apostrophe: string) => space + letter.toLowerCase() + apostrophe);
 }
@@ -82,9 +82,8 @@ export function formatDate(value: string | null, options: Intl.DateTimeFormatOpt
   return new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", ...options }).format(date);
 }
 
-const shortRelative = new Intl.RelativeTimeFormat("fr-FR", { style: "short" });
-const longRelative = new Intl.RelativeTimeFormat("fr-FR", { style: "long" });
-const relativeSteps: [Intl.RelativeTimeFormatUnit, number, Intl.RelativeTimeFormat][] = [["minute", 60, shortRelative], ["hour", 24, shortRelative], ["day", 30, shortRelative], ["month", 12, longRelative], ["year", Infinity, longRelative]];
+const relative = new Intl.RelativeTimeFormat("fr-FR");
+const relativeSteps: [Intl.RelativeTimeFormatUnit, number][] = [["minute", 60], ["hour", 24], ["day", 30], ["month", 12], ["year", Infinity]];
 
 export function fromNow(value: string | null, now = Date.now()) {
   if (!value) return null;
@@ -92,8 +91,8 @@ export function fromNow(value: string | null, now = Date.now()) {
   if (!Number.isFinite(minutes)) return null;
   let amount = Math.abs(minutes);
   if (amount < 1) return "à l’instant";
-  for (const [unit, size, format] of relativeSteps) {
-    if (amount < size) return format.format(Math.sign(minutes) * Math.floor(amount), unit);
+  for (const [unit, size] of relativeSteps) {
+    if (amount < size) return relative.format(Math.sign(minutes) * Math.floor(amount), unit).replace(/(\d) /, "$1\u00a0");
     amount /= size;
   }
   return null;
@@ -144,6 +143,7 @@ export function formatPrice(cents: number) {
 export const BOOKING_MINUTES = 15;
 export const BOOKING_POINTS = 10;
 export const RELEASE_DISTANCE = 200;
+export const RELEASE_SECONDS = 60;
 const positive = z.number().int().positive();
 export const bookBodySchema = z.object({ stationNumber: positive, bikeNumber: positive }).strict();
 export const unlockBodySchema = z.object({ stationNumber: positive, standNumber: positive, bikeNumber: positive }).strict();
@@ -196,5 +196,5 @@ export function loginError(text: string): string {
     const data: unknown = JSON.parse(text);
     if (data && typeof data === "object" && "error" in data && typeof data.error === "string") return data.error;
   } catch {}
-  return "Connexion impossible. Réessayez.";
+  return "La connexion n’a pas abouti. Réessayez.";
 }

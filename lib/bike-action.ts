@@ -21,7 +21,7 @@ export async function sendBikeAction(action: BikeAction, target: Target, send: t
     const response = await send(action === "book" ? "/api/bookings" : "/api/unlock", { method: "POST", headers, body: JSON.stringify(body), signal: AbortSignal.timeout(BIKE_ACTION_TIMEOUT) });
     const raw: unknown = await response.json().catch(() => null);
     const parsed = action === "book" ? bookResultSchema.safeParse(raw) : unlockResultSchema.safeParse(raw);
-    return response.ok && parsed.success ? parsed.data : routeFailure(response.status, raw, `Réponse inattendue. ${MAYBE[action]}`);
+    return response.ok && parsed.success ? parsed.data : routeFailure(response.status, raw, `La réponse de Vélo’v n’a pas pu être lue. ${MAYBE[action]}`);
   } catch (error) {
     return networkFailure(`Le serveur ne répond pas. ${MAYBE[action]}`, error, startedAt, now());
   }

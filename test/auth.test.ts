@@ -83,8 +83,8 @@ test("a rejected refresh expires the session; an outage preserves the option to 
 });
 
 test("a login cut by the platform's own error page reads as a failed login, not as a lost Internet connection", () => {
-  assert.equal(loginError("<html><body>An error occurred with your deployment. FUNCTION_INVOCATION_TIMEOUT</body></html>"), "Connexion impossible. Réessayez.");
-  assert.equal(loginError(""), "Connexion impossible. Réessayez.");
+  assert.equal(loginError("<html><body>An error occurred with your deployment. FUNCTION_INVOCATION_TIMEOUT</body></html>"), "La connexion n’a pas abouti. Réessayez.");
+  assert.equal(loginError(""), "La connexion n’a pas abouti. Réessayez.");
   assert.equal(loginError(JSON.stringify({ error: "Adresse e-mail ou code secret incorrect." })), "Adresse e-mail ou code secret incorrect.");
   const source = readFileSync("components/login.tsx", "utf8");
   assert.match(source, /const text = await response\.text\(\);/);

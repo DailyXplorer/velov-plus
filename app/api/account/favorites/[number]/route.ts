@@ -13,7 +13,7 @@ async function bookmark(request: NextRequest, { params }: Context, on: boolean) 
   try {
     requireSameOrigin(request);
     const { number } = await params;
-    if (!/^\d{1,9}$/.test(number) || Number(number) <= 0) return jsonResponse({ error: "Numéro de station invalide.", code: "invalid" }, null, 400);
+    if (!/^\d{1,9}$/.test(number) || Number(number) <= 0) return jsonResponse({ error: "Ce numéro de station n’est pas valide.", code: "invalid" }, null, 400);
     session = await beforeSend(() => getSession(request));
     if (!session) return jsonResponse({ error: "Connectez-vous pour modifier vos favoris.", code: "expired" }, null, 401);
     if (!await sameAccount(request, session)) return jsonResponse({ error: ACCOUNT_CHANGED, code: "local.account.changed" }, session, 409);
