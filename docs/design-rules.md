@@ -5,7 +5,7 @@ These are the owner's product rules. They apply to the web app and the iOS app (
 ## Guardrails to restate in every UI brief
 
 - Use red as the only accent colour. Never use pink, salmon or a tinted red box anywhere.
-- Never use a black or ink surface. Neutral surfaces are mist or light grey.
+- Never use a black or ink surface, except the selected station pin and the second donut segment. Neutral surfaces are mist or light grey.
 - Never add a drop shadow (web or iOS). Separate surfaces with a 1px ink-line ring.
 - Show a 2 px ink outline on the element reached with the keyboard (`*:focus-visible`), white on a red banner. Never show a ring for a mouse click, a hover or an open state.
 - Never show a check mark in an open menu or list. The selected option is simply red text.
@@ -129,7 +129,7 @@ The ongoing trip uses the same banner at the top of every page: the bike icon in
 
 ## Maps
 
-- Keep maps in colour: no grayscale filter on `.leaflet-tile-pane`.
+- Soften the web map background so the red pins stand out (`saturate(.35) brightness(1.05)` on `.leaflet-tile-pane`), and keep a trace of colour for parks and water. The selected pin is ink, every other pin is red or white.
 - The web keeps standard OSM tiles because Apple Plans on the web (MapKit JS) needs the paid developer key; MapKit stays for iOS.
 - CARTO basemap URLs now render « API KEY REQUIRED » tiles. Render any proposed free basemap once in a preview screenshot before proposing it.
 - Stations tab: full-width map only, the pins are the list; search shows a small results overlay on the map. Maps sit in their own rounded card with the ink-line ring (like Overview).

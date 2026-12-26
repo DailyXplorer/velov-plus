@@ -103,3 +103,9 @@ test("the keyboard always shows where it is, and a click does not", () => {
   assert.match(css, /\*:focus \{ outline: none; \}\n\*:focus-visible \{ outline: 2px solid var\(--ink\);/);
   assert.match(css, /\.booking-banner \*:focus-visible \{ outline-color: var\(--white\); \}/);
 });
+
+test("the selected pin differs from the others, and the map background steps back", () => {
+  const css = source("app/globals.css");
+  assert.deepEqual([...css.matchAll(/\.station-pin-selected \{[^}]*background: ([^;]+);/g)].map((found) => found[1]), ["var(--ink)"]);
+  assert.match(css, /\.leaflet-tile-pane \{ filter: saturate\(\.35\)/);
+});
