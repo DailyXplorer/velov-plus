@@ -137,6 +137,10 @@ h1, h2, h3, .metric-value, .metric-subscription, .points-balance, .points-total,
 .station-pin { display: grid; place-items: center; width: 28px; height: 28px; border: 2px solid var(--white); border-radius: 50%; color: var(--white); background: var(--red); box-shadow: none; font-size: 11px; transition: scale .15s ease; }
 .station-pin:hover { scale: 1.1; }
 .station-pin-empty { color: var(--ink-soft); background: var(--white); }
+.station-pin-empty:not(.station-pin-selected) { border-color: var(--ink-soft); }
+.station-pin.is-electrical { position: relative; }
+.station-pin.is-stands { border-radius: 8px; }
+.station-pin i { position: absolute; top: -6px; right: -6px; display: grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; color: var(--red); background: var(--white); box-shadow: 0 0 0 1px var(--ink-line); }
 .station-pin-selected { color: var(--white); background: var(--ink); }
 .map-station-card, .selected-station-panel { width: min(320px, 100%); padding: 16px 18px 18px; border-radius: var(--radius); background: var(--white); box-shadow: var(--shadow-ring); }
 .station-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 34px; }
@@ -234,7 +238,10 @@ h1, h2, h3, .metric-value, .metric-subscription, .points-balance, .points-total,
 .station-item-title strong { font-size: 14px; font-weight: 500; }
 .station-item-title .favorite-mark { margin: -2px 0 0 6px; color: var(--red); }
 .station-item-title > svg { color: var(--ink-soft); }
-.station-meta { display: block; margin-top: 4px; color: var(--ink-soft); font-size: 12px; }
+.station-meta { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 4px; color: var(--ink-soft); font-size: 13px; }
+.station-meta > span { display: inline-flex; align-items: center; gap: 5px; }
+.station-more { display: block; width: 100%; min-height: 44px; padding: 0 15px; border: 0; border-radius: 12px; color: var(--red-deep); background: none; font-size: 14px; font-weight: 500; text-align: left; transition: background-color .2s ease; }
+.station-more:hover { background: var(--mist); }
 .station-numbers-compact { gap: 10px; margin-top: 14px; }
 .station-numbers-compact > span { display: flex; gap: 6px; }
 .station-numbers-compact strong { font-size: 13px; font-weight: 400; }

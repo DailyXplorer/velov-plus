@@ -2,6 +2,27 @@ import { haversine, type Point } from "./geo.ts";
 import type { Station } from "./models.ts";
 
 export type StationFilter = "all" | "favorites" | "available" | "electrical" | "stands";
+export type PinMetric = "bikes" | "electrical" | "stands";
+
+const pinCounts: Record<PinMetric, (station: Station) => number> = {
+  bikes: (station) => station.mechanical + station.electrical,
+  electrical: (station) => station.electrical,
+  stands: (station) => station.stands
+};
+const pinNouns: Record<PinMetric, [one: string, many: string]> = { bikes: ["vélo", "vélos"], electrical: ["vélo électrique", "vélos électriques"], stands: ["place libre", "places libres"] };
+
+export function pinMetric(filter: StationFilter): PinMetric {
+  return filter === "electrical" || filter === "stands" ? filter : "bikes";
+}
+
+export function pinCount(station: Station, metric: PinMetric) {
+  return pinCounts[metric](station);
+}
+
+export function pinLabel(station: Station, metric: PinMetric) {
+  const count = pinCount(station, metric);
+  return `${station.name}, ${count}\u00a0${pinNouns[metric][count > 1 ? 1 : 0]}`;
+}
 
 export function matchesFilter(station: Station, filter: StationFilter, favorites: ReadonlySet<number>) {
   return (filter !== "favorites" || favorites.has(station.number))
