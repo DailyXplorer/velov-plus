@@ -170,7 +170,10 @@ h1, h2, h3, .metric-value, .metric-subscription, .points-balance, .points-total,
 .trip-route { display: block; min-width: 0; }
 .trip-route strong, .trip-route small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .trip-route strong { font-size: 14px; font-weight: 500; }
-.trip-route small { margin-top: 4px; color: var(--ink-soft); font-size: 12px; }
+.trip-route small { margin-top: 4px; color: var(--ink-soft); font-size: 13px; }
+.trip-route .trip-stop { position: relative; padding-left: 18px; line-height: 1.5; }
+.trip-stop::before { position: absolute; top: 50%; left: 1px; width: 8px; height: 8px; margin-top: -4px; border: 1.5px solid var(--red); border-radius: 50%; content: ""; background: var(--white); }
+.trip-stop.is-end::before { background: var(--red); }
 .trip-date { font-size: 13px; }
 .trip-date small { display: block; margin-top: 3px; color: var(--ink-soft); font-size: 12px; }
 .trip-duration, .trip-price { font-size: 13px; }
@@ -360,15 +363,13 @@ h1, h2, h3, .metric-value, .metric-subscription, .points-balance, .points-total,
   .station-panel-ghost { display: none; }
   .map-station-card { width: auto; padding: 12px 16px 16px; }
   .table-head { display: none; }
-  .trip-row { grid-template-columns: minmax(0, 1fr) 43px 59px; column-gap: 10px; row-gap: 4px; padding: 16px 0; }
+  .trip-row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding: 16px 0; }
   .trip-description { grid-column: 1; grid-row: 1; gap: 10px; }
   .trip-icon { width: 32px; height: 32px; }
-  .trip-route strong { font-size: 13px; }
-  .trip-route small { font-size: 11px; }
-  .trip-date { display: flex; align-items: center; gap: 5px; grid-column: 1; grid-row: 2; padding-left: 42px; font-size: 11px; color: var(--ink-soft); }
-  .trip-date small { margin: 0; font-size: 11px; }
-  .trip-duration { grid-column: 2; grid-row: 1; font-size: 11px; }
-  .trip-price { grid-column: 3; grid-row: 1; text-align: right; font-size: 12px; }
+  .trip-date { display: flex; align-items: center; gap: 5px; grid-column: 1; grid-row: 2; padding-left: 42px; font-size: 13px; color: var(--ink-soft); }
+  .trip-date small { margin: 0; font-size: 13px; }
+  .trip-duration { grid-column: 2; grid-row: 2; font-size: 13px; text-align: right; }
+  .trip-price { grid-column: 2; grid-row: 1; align-self: start; font-size: 13px; line-height: 21px; text-align: right; }
   .trip-arrow { display: none; }
   .filter-line { flex-wrap: wrap; gap: 6px 14px; margin-bottom: 20px; }
   .result-count { margin-left: auto; }

@@ -24,14 +24,14 @@ const ratedHere = new Set<string>();
 function tripTimes(trip: Trip) {
   if (!trip.startedAt) return "Date indisponible";
   const time = (value: string) => formatDate(value, { hour: "2-digit", minute: "2-digit" });
-  return <>{formatDate(trip.startedAt, { day: "numeric", month: "long", year: "numeric" })} · <span className="clock">{time(trip.startedAt)}{trip.endedAt ? ` → ${time(trip.endedAt)}` : ""}</span></>;
+  return <>{formatDate(trip.startedAt, { day: "numeric", month: "long", year: "numeric" })}, <span className="clock">{trip.endedAt ? `de ${time(trip.startedAt)} à ${time(trip.endedAt)}` : `à ${time(trip.startedAt)}`}</span></>;
 }
 
 function pointsLine({ pointsEarned: earned, pointsSpent: spent }: Trip) {
-  const points = (count: number) => `${formatCountSans(count)} point${count > 1 ? "s" : ""}`;
-  if (earned > 0 && spent > 0) return `+${points(earned)} gagné${earned > 1 ? "s" : ""} · ${formatCountSans(spent)} dépensé${spent > 1 ? "s" : ""}`;
-  if (earned > 0) return `+${points(earned)} gagné${earned > 1 ? "s" : ""}`;
-  if (spent > 0) return `${points(spent)} dépensé${spent > 1 ? "s" : ""}`;
+  const points = (count: number) => `${formatCountSans(count)} point${count > 1 ? "s" : ""}`;
+  if (earned > 0 && spent > 0) return `Vous avez gagné ${points(earned)} et dépensé ${points(spent)}.`;
+  if (earned > 0) return `Vous avez gagné ${points(earned)}.`;
+  if (spent > 0) return `Vous avez dépensé ${points(spent)}.`;
   return null;
 }
 
@@ -152,6 +152,10 @@ export function TripSheet({ trip, onClose }: { trip: Trip; onClose: () => void }
           <button className="icon-button" aria-label="Fermer" disabled={sending} onClick={onClose}><XIcon size={20} weight="light"/></button>
         </div>
         <p className="detail-date">{tripTimes(trip)}</p>
+        <div className="detail-type">
+          <Eyebrow icon={trip.bikeType === "electrical" ? LightningIcon : BicycleIcon}>{trip.bikeType === "electrical" ? "Électrique" : trip.bikeType === "mechanical" ? "Mécanique" : "Vélo’v"}</Eyebrow>
+          {trip.bikeNumber != null ? <button className="text-button" onClick={() => setBikeOpen(true)}>Vélo {trip.bikeNumber}<CaretRightIcon size={14} weight="bold" aria-hidden="true"/></button> : null}
+        </div>
         <div className="trip-detail-route">
           <Stop label="Départ" station={trip.startStation} stand={trip.startStand}/>
           <Stop label="Arrivée" station={trip.endStation} stand={trip.endStand}/>
@@ -169,18 +173,16 @@ export function TripSheet({ trip, onClose }: { trip: Trip; onClose: () => void }
           </div>
         ) : null}
         {!rated && trip.bikeNumber != null && canRate(trip) ? <RateBike trip={trip} bikeNumber={trip.bikeNumber} onLater={() => { dismissTrip(browserStorage(), trip.id); onClose(); }} onRated={() => setRatedNow(trip.id)}/> : null}
-        <details className="bike-more">
-          <summary>Détails<CaretDownIcon size={14} weight="bold" aria-hidden="true"/></summary>
-          <div className="detail-type">
-            <Eyebrow icon={trip.bikeType === "electrical" ? LightningIcon : BicycleIcon}>{trip.bikeType === "electrical" ? "Électrique" : trip.bikeType === "mechanical" ? "Mécanique" : "Vélo’v"}</Eyebrow>
-            {trip.bikeNumber != null ? <button className="text-button" onClick={() => setBikeOpen(true)}>Vélo {trip.bikeNumber}<CaretRightIcon size={14} weight="bold" aria-hidden="true"/></button> : null}
-          </div>
-          <dl className="account-details bike-details">
-            {rated ? <div><dt>Note du vélo</dt><dd>Déjà noté</dd></div> : null}
-            {trip.token ? <div><dt>Code du trajet</dt><CopyCode token={trip.token}/></div> : null}
-            {trip.status !== "FINISHED" ? <div><dt>Statut</dt><dd>{statuses[trip.status] ?? trip.status}</dd></div> : null}
-          </dl>
-        </details>
+        {rated || trip.token || trip.status !== "FINISHED" ? (
+          <details className="bike-more">
+            <summary>Détails<CaretDownIcon size={14} weight="bold" aria-hidden="true"/></summary>
+            <dl className="account-details bike-details">
+              {rated ? <div><dt>Note du vélo</dt><dd>Vous avez déjà noté ce vélo</dd></div> : null}
+              {trip.token ? <div><dt>Code du trajet</dt><CopyCode token={trip.token}/></div> : null}
+              {trip.status !== "FINISHED" ? <div><dt>Statut</dt><dd>{statuses[trip.status] ?? trip.status}</dd></div> : null}
+            </dl>
+          </details>
+        ) : null}
       </Modal>
       {bikeOpen && trip.bikeNumber != null ? <BikeDrawer number={trip.bikeNumber} onClose={() => setBikeOpen(false)}/> : null}
     </>
