@@ -35,7 +35,7 @@ export function ViaAction({ stations, account, tripId }: { stations: Station[]; 
 
   function close() { if (!operations.sending()) { setOpen(false); setReviewing(false); setFailure(null); setNotice(null); } }
   function locate() {
-    if (!navigator.geolocation) { toaster.show("Localisation indisponible. Recherchez une station par son nom."); return; }
+    if (!navigator.geolocation) { toaster.show("La localisation n’est pas disponible. Recherchez une station par son nom."); return; }
     setLocating(true);
     findPosition(navigator.geolocation).then(({ coords }) => { setPosition({ lat: coords.latitude, lon: coords.longitude }); setLocating(false); },
       async (error: unknown) => { await reportLocationFailure(error); setLocating(false); });
@@ -51,7 +51,7 @@ export function ViaAction({ stations, account, tripId }: { stations: Station[]; 
         const response = await fetch("/api/account/via", { method: "POST", headers: { "Content-Type": "application/json", [ACCOUNT_HEADER]: digest }, body: JSON.stringify({ stationNumber: station.number }), signal: AbortSignal.timeout(40_000) });
         const body: unknown = await response.json().catch(() => null);
         const parsed = outcomeSchema.safeParse(body);
-        return parsed.success ? parsed.data : routeFailure(response.status, body, "Réponse inattendue. Les 15 minutes ont peut-\u2060être été ajoutées.");
+        return parsed.success ? parsed.data : routeFailure(response.status, body, "La réponse de Vélo’v n’a pas pu être lue. Les 15 minutes ont peut-\u2060être été ajoutées.");
       } catch (error) {
         return networkFailure("Vélo’v ne répond pas. Les 15 minutes ont peut-\u2060être été ajoutées.", error, startedAt);
       }
@@ -59,6 +59,7 @@ export function ViaAction({ stations, account, tripId }: { stations: Station[]; 
     if (!stamp.live()) return;
     if (typeof outcome === "string") { const message = blockedMessage(outcome, operations.get(operationKey) !== null); if (message) setNotice(message); return; }
     if (!outcome.ok) { if (!isUncertain(outcome)) setFailure(outcome); return; }
+    toaster.confirm("15 minutes ont été ajoutées à votre trajet.");
     setOpen(false); setReviewing(false); setSelected(""); setQuery("");
   }
   return <span className="ongoing-extra">
@@ -67,7 +68,7 @@ export function ViaAction({ stations, account, tripId }: { stations: Station[]; 
       <div onKeyDownCapture={(event) => { if (pending && sendingHere && event.key === "Escape") event.preventDefault(); }}>
         <div className="modal-heading"><h2 id={titleId}>15 minutes de plus</h2><button className="icon-button" aria-label="Fermer" disabled={pending && sendingHere} onClick={close}><XIcon size={20} weight="light"/></button></div>
         {(reviewing || held) && station ? <>
-          <p className="write-question">La station <strong>{station.name} (N° {station.number})</strong> est pleine. Demander 15 minutes de plus pour rejoindre une autre station ?</p>
+          <p className="write-question">La station <strong>{station.name} (N° {station.number})</strong> est pleine. Voulez-vous demander 15 minutes de plus pour rejoindre une autre station ?</p>
           {failure ? <><p className="form-error" role="alert">{failure.message}</p>{isUncertain(failure) ? <p className="uncertain-note">{UNCERTAIN}</p> : null}</> : null}
           {notice ? <p className="form-error" role="alert">{notice}</p> : null}
           <div className="modal-actions">{failure && isUncertain(failure) ? <Button variant="ghost" onClick={close}>Fermer</Button> : <><Button variant="ghost" disabled={pending} onClick={() => { setFailure(null); setNotice(null); setReviewing(false); }}>Retour</Button><Button pending={pending} disabled={!operationKey} onClick={() => void confirm()}>Confirmer</Button></>}</div>

@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowRightIcon, CaretRightIcon, type Icon, SpinnerGapIcon, StarIcon } from "./icons";
-import type { LoadError } from "@/lib/models";
+import { type LoadError, formatDate } from "@/lib/models";
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: "primary" | "secondary" | "ghost";
@@ -22,12 +22,24 @@ export function TextButton({ children, onClick }: { children: ReactNode; onClick
   return <button className="text-button" onClick={onClick}>{children}</button>;
 }
 
-export function FavoriteToggle({ favorite, onClick }: { favorite: boolean; onClick: () => void }) {
+export function FavoriteToggle({ favorite, pending = false, onClick }: { favorite: boolean; pending?: boolean; onClick: () => void }) {
   return (
-    <button className={`icon-button favorite-button${favorite ? " is-favorite" : ""}`} aria-pressed={favorite} aria-label={favorite ? "Retirer des favoris" : "Ajouter aux favoris"} onClick={onClick}>
+    <button className={`icon-button favorite-button${favorite ? " is-favorite" : ""}`} aria-pressed={favorite} aria-busy={pending || undefined} aria-label={favorite ? "Retirer des favoris" : "Ajouter aux favoris"} onClick={onClick}>
       <StarIcon size={19} weight={favorite ? "fill" : "light"}/>
     </button>
   );
+}
+
+export function SkipLink() {
+  return <a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); document.getElementById("main-content")?.focus(); }}>Aller au contenu</a>;
+}
+
+export function Brand() {
+  return <span className="sidebar-brand">Vélo’v<span className="brand-plus">+</span></span>;
+}
+
+export function PageHeading({ title, freshAt }: { title: ReactNode; freshAt: string | null }) {
+  return <div><h1>{title}</h1>{freshAt ? <p className="fresh-at">Mis à jour à {formatDate(freshAt, { hour: "2-digit", minute: "2-digit" })}</p> : null}</div>;
 }
 
 export function CircleArrow({ outline = false }: { outline?: boolean }) {
@@ -160,12 +172,12 @@ export function Ghost({ children }: { children: ReactNode }) {
   return <span className="skeleton-text" aria-hidden="true">{children}</span>;
 }
 
-const failureLayouts = { page: "dashboard-error", inline: "notice-error", floating: "notice-error map-error" };
+const failureLayouts = { page: "dashboard-error", inline: "notice-error", floating: "notice-error map-error", banner: "notice-error account-down" };
 
-export function LoadFailure({ failure, layout, pending = false, onRetry }: { failure: LoadError; layout: keyof typeof failureLayouts; pending?: boolean; onRetry: () => void }) {
+export function LoadFailure({ failure, layout, pending = false, onRetry, children }: { failure: LoadError; layout: keyof typeof failureLayouts; pending?: boolean; onRetry: () => void; children?: ReactNode }) {
   return (
     <div className={failureLayouts[layout]} role="alert">
-      <p className="failure-text">{failure.message}</p>
+      <p className="failure-text">{failure.message}{children}</p>
       <Button variant="secondary" pending={pending} onClick={onRetry}>Réessayer</Button>
     </div>
   );

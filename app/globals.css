@@ -96,6 +96,8 @@ h1, h2, h3, .metric-value, .metric-subscription, .points-balance, .points-total,
 .button.not-found-home { width: 100%; margin-top: 24px; text-decoration: none; }
 .toast-region { position: fixed; z-index: 10001; top: 24px; right: 24px; width: min(420px, calc(100vw - 48px)); pointer-events: none; }
 .toast { display: flex; width: fit-content; max-width: 100%; margin-left: auto; align-items: center; gap: 4px; padding: 4px 4px 4px 18px; border-radius: var(--radius); color: var(--error); background: var(--white); box-shadow: var(--shadow-ring); font-family: var(--font); font-size: 14px; line-height: 1.4; letter-spacing: -.02em; text-align: left; pointer-events: auto; animation: select-in .16s ease-out; }
+.toast.is-done { gap: 10px; padding-left: 8px; color: var(--ink); }
+.toast.is-done .eyebrow-icon { flex: none; width: 28px; height: 28px; }
 .toast > p { flex: 1; min-width: 0; padding: 9px 0; text-wrap: wrap; }
 
 .sidebar { position: fixed; z-index: 20; inset: 0 auto 0 0; display: flex; flex-direction: column; width: 224px; padding: 36px 24px 24px; border-right: 1px solid var(--line); background: var(--white); }
@@ -212,6 +214,7 @@ h1, h2, h3, .metric-value, .metric-subscription, .points-balance, .points-total,
 .setting-row > div { min-width: 0; }
 .setting-row > .button { flex-shrink: 0; }
 .setting-value { display: block; margin-top: 8px; font-size: 22px; line-height: 1.15; }
+.setting-help { display: block; margin-top: 6px; color: var(--ink-soft); font-size: 13px; }
 .earn-section, .points-history { margin-top: 40px; }
 .earn-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .earn-rule { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 24px; border-radius: var(--radius); background: var(--mist); font-size: 14px; }

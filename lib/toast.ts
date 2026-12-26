@@ -1,5 +1,6 @@
-export type Toast = { id: number; message: string };
-export const REFRESH_FAILED = "Actualisation impossible pour le moment.";
+type Tone = "error" | "done";
+export type Toast = { id: number; message: string; tone: Tone };
+export const REFRESH_FAILED = "L’actualisation n’a pas abouti. Réessayez dans un instant.";
 
 export function createToaster(duration = 5_000) {
   let shown: Toast | null = null;
@@ -15,10 +16,10 @@ export function createToaster(duration = 5_000) {
     notify();
   }
 
-  function show(message: string) {
+  function show(message: string, tone: Tone = "error") {
     clearTimeout(timer);
     if (shown?.message !== message) {
-      shown = { id: ++lastId, message };
+      shown = { id: ++lastId, message, tone };
       notify();
     }
     const { id } = shown;
@@ -26,7 +27,8 @@ export function createToaster(duration = 5_000) {
   }
 
   return {
-    show,
+    show: (message: string) => show(message),
+    confirm: (message: string) => show(message, "done"),
     dismiss,
     current: () => shown,
     subscribe(listener: () => void) {
@@ -37,3 +39,7 @@ export function createToaster(duration = 5_000) {
 }
 
 export const toaster = createToaster();
+
+export function favoriteSaved(station: string, on: boolean) {
+  return on ? `La station ${station} a été ajoutée à vos favoris.` : `La station ${station} a été retirée de vos favoris.`;
+}

@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { XIcon } from "./icons";
+import { CheckIcon, XIcon } from "./icons";
 import { toaster } from "@/lib/toast";
 
 function subscribeDialogs(changed: () => void) {
@@ -21,7 +21,8 @@ export function Toaster() {
   const region = (
     <div className="toast-region" role="status" aria-live="polite">
       {toast ? (
-        <div className="toast" key={toast.id}>
+        <div className={toast.tone === "done" ? "toast is-done" : "toast"} key={toast.id}>
+          {toast.tone === "done" ? <span className="eyebrow-icon"><CheckIcon size={14} weight="bold" aria-hidden="true"/></span> : null}
           <p>{toast.message}</p>
           <button className="icon-button" aria-label="Fermer" onClick={() => toaster.dismiss(toast.id)}><XIcon size={18} weight="light"/></button>
         </div>
