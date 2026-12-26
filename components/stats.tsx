@@ -121,7 +121,7 @@ export function StatsSkeleton() {
 function ChartSkeleton({ height, plotTop = 0, className = "" }: { height: number | ((width: number) => number); plotTop?: number; className?: string }) {
   const [ref, width] = useWidth();
   const pixels = typeof height === "number" ? height : width ? height(width) : 0;
-  return <div className={`chart skeleton ${className}`} ref={ref} style={{ height: pixels || undefined, marginTop: TIP_BAND + PLOT_GAP - plotTop }} aria-hidden="true"/>;
+  return <div className={`chart skeleton ${className}`} ref={ref} style={{ height: pixels || undefined, marginTop: PLOT_GAP - plotTop }} aria-hidden="true"/>;
 }
 
 function Headline({ data, balance }: { data: PeriodStats; balance: number | null }) {
@@ -173,7 +173,6 @@ function useWidth() {
 
 type Tip = { x: number; y?: number; content: ReactNode };
 const TIP_GAP = 10;
-const TIP_BAND = 42;
 const PLOT_GAP = 16;
 
 function placeTip(tip: HTMLElement, chart: HTMLElement, x: number, bottom: number) {
@@ -225,7 +224,7 @@ function Chart({ label, height, plotTop = 0, table, hit, tip, children }: {
     if (tipRef.current && ref.current && shown) placeTip(tipRef.current, ref.current, shown.x, tipBottom);
   });
   return (
-    <div className="chart" ref={ref} style={{ height: pixels || undefined, marginTop: TIP_BAND + PLOT_GAP - plotTop }} onPointerMove={move} onPointerDown={press}
+    <div className="chart" ref={ref} style={{ height: pixels || undefined, marginTop: PLOT_GAP - plotTop }} onPointerMove={move} onPointerDown={press}
       onPointerLeave={(event) => { if (event.pointerType === "mouse") { under.current = null; setActive(null); } }}>
       {width ? <svg width={width} height={pixels} role="img" aria-label={label}>{children(width, active)}</svg> : null}
       {shown?.y != null ? <div className="chart-guide" style={{ left: shown.x - .5, top: tipBottom, height: shown.y - tipBottom }} aria-hidden="true"/> : null}

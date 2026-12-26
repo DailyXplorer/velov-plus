@@ -109,3 +109,11 @@ test("the selected pin differs from the others, and the map background steps bac
   assert.deepEqual([...css.matchAll(/\.station-pin-selected \{[^}]*background: ([^;]+);/g)].map((found) => found[1]), ["var(--ink)"]);
   assert.match(css, /\.leaflet-tile-pane \{ filter: saturate\(\.35\)/);
 });
+
+test("statistics keep red for the data: neutral cards, three distinct donut tones, no empty band above a chart", () => {
+  const css = source("app/globals.css");
+  assert.match(css, /\.summary-card\.stat-card \{ min-height: 164px; background: var\(--mist\); \}/);
+  assert.match(css, /\.donut-part \{ fill: none; stroke: var\(--ink\);/);
+  assert.match(css, /\.donut-part\.is-electrical \{ stroke: var\(--red\); \}/);
+  assert.doesNotMatch(source("components/stats.tsx"), /TIP_BAND/);
+});

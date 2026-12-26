@@ -29,7 +29,7 @@ These are the owner's product rules. They apply to the web app and the iOS app (
 - Use red for surfaces and active states, not for big figures: balances and numbers are in ink (« Solde actuel » like « Total gagné »). Earned points (« +5 » rules, credited movements) are ink too; the « + » carries the meaning.
 - Use one error colour, `--error` #b62938, for every error and warning text. Never use terracotta or brown text.
 - Make an eyebrow pill on a mist card white, so it stays visible (Points « Solde actuel », « Total gagné »).
-- Draw charts in red and mist/light grey only: the second donut segment is grey (never black), lines have no tinted area fill, empty heatmap cells are mist.
+- Draw charts in red, ink and mist: the donut is red for Électrique, ink for Mécanique and light grey when the type is unknown, lines have no tinted area fill, empty heatmap cells are mist. The metric cards of Statistiques are mist with ink figures, because they are not clickable: red stays for actions and data.
 - Keep arrow circles visible on their background: white circle on red buttons, red outline on light ones.
 - Make disabled buttons neutral grey (mist background, ink-soft text; outline variants grey text and grey ring), never red at reduced opacity, which reads as pink. On a mist card the disabled primary also gets the ink-line ring. Disabled ghost, icon and text buttons are ink at 30 %.
 - Mobile bottom nav (web and iOS): black icons and labels, the active tab white on its red pill.
@@ -144,10 +144,10 @@ The ongoing trip uses the same banner at the top of every page: the bike icon in
 
 ## Charts
 
-- Chart tooltips (web and iOS): the card title always stays. The tooltip is a small white bubble (1px ink-line, no shadow) directly above the selected bar or cell column, centred on it with a 1px vertical guide down to the bar, in a band reserved permanently between title and plot (nothing jumps, it never covers a bar), clamped inside the card with its full text (shifted inward at the edges, the guide stays on the bar). Tapping elsewhere hides it. Verify with the first, middle and last bar selected at 390.
+- Chart tooltips (web and iOS): the card title always stays. The tooltip is a small white bubble (1px ink-line, no shadow) directly above the selected bar or cell column, centred on it with a 1px vertical guide down to the bar, drawn over the title row without moving anything (no empty band is reserved, and it never covers a bar), clamped inside the card with its full text (shifted inward at the edges, the guide stays on the bar). Tapping elsewhere hides it. Verify with the first, middle and last bar selected at 390.
 - Heatmap intensity (Horaires de départ): a red square inside each cell whose size follows the count; empty cells mist.
 - The top y-axis tick carries the unit (« 800 min »); the other ticks are bare numbers.
-- A selected donut segment changes colour: red-deep for Électrique, #d6cfcf for the grey segments.
+- A selected donut segment gets thicker, and red-deep for Électrique.
 
 ## iOS adaptations
 
