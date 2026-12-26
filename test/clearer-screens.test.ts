@@ -97,3 +97,9 @@ test("on a phone the sign-out button sits beside refresh, and the account page n
   assert.match(source("app/globals.css"), /@media \(min-width: 901px\) \{ \.header-logout \{ display: none; \} \}/);
   assert.doesNotMatch(source("components/dashboard.tsx"), /déconnecter/i);
 });
+
+test("the keyboard always shows where it is, and a click does not", () => {
+  const css = source("app/globals.css");
+  assert.match(css, /\*:focus \{ outline: none; \}\n\*:focus-visible \{ outline: 2px solid var\(--ink\);/);
+  assert.match(css, /\.booking-banner \*:focus-visible \{ outline-color: var\(--white\); \}/);
+});

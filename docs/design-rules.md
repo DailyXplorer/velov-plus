@@ -7,7 +7,7 @@ These are the owner's product rules. They apply to the web app and the iOS app (
 - Use red as the only accent colour. Never use pink, salmon or a tinted red box anywhere.
 - Never use a black or ink surface. Neutral surfaces are mist or light grey.
 - Never add a drop shadow (web or iOS). Separate surfaces with a 1px ink-line ring.
-- Never show a focus ring, outline, hover ring or open state of any colour, on fields, selects or popovers (owner choice).
+- Show a 2 px ink outline on the element reached with the keyboard (`*:focus-visible`), white on a red banner. Never show a ring for a mouse click, a hover or an open state.
 - Never show a check mark in an open menu or list. The selected option is simply red text.
 - Never underline anything and never put a highlight behind a title.
 - Never show an « Expérimental » badge. A feature whose request format is a best guess ships as a normal feature: one confirmation, one attempt, the French error message on failure.
@@ -48,7 +48,7 @@ These are the owner's product rules. They apply to the web app and the iOS app (
 - Login: both fields keep a visible label above them, never a placeholder that disappears while typing. One line introduces the form (« Connectez-vous avec vos identifiants Vélo’v. ») and « Code oublié ? » opens the official site. Never write that the app is independent or that the code has 6 digits. The login error appears in the flow just above « Se connecter » (`role="alert"`) and reserves no space when there is none.
 - A disclosure (`<details>`, such as « Certaines informations sont indisponibles ») keeps its caret even when it has a leading icon; the caret turns when it opens.
 - Make select triggers and text fields look like the buttons beside them: pill shape, same height, white with the 1px ink-line ring (no grey fill, no shadow), chevron in a small mist circle.
-- Web selects: a custom dropdown in the site style (white card, selected option in red text, no check mark, no focus or open ring on fields or triggers), never the OS-native menu.
+- Web selects: a custom dropdown in the site style (white card, selected option in red text, no check mark, no open ring on fields or triggers), never the OS-native menu.
 - Drop a visible label that only repeats the control (« Afficher », « Trier par ») and keep it as `aria-label`. Keep labels where the value alone is ambiguous (Pays, Objet).
 - Keep toolbars compact. The search is not a full-width bar; its filter sits inside the same pill at the right end (after the clear X, behind a thin divider), then « Autour de moi ». On phone the pill fills the row beside a round locate button and the filter shows a short label.
 - Nothing shifts when a scrollbar appears or a window opens: `html { scrollbar-gutter: stable; }`, `.modal { scrollbar-gutter: stable both-edges; }` and `scrollbar-gutter: stable` on every own scroll container (bikes drawer, station sheet). Menus are excluded (select popover, search results overlay): they float over the page with a fixed width, so their own scrollbar shifts nothing around them, and a reserved gutter only makes the row highlight end further from the right edge than from the left. Check a new overlay or scroller with `getBoundingClientRect` before and after opening.
