@@ -5,7 +5,7 @@ import { ArrowClockwiseIcon, MapPinIcon, SignInIcon } from "./icons";
 import { browserStorage, readFavorites, saveFavorites, toggleFavorite } from "@/lib/guest";
 import { StationsPage } from "./dashboard";
 import { SignInContext } from "./bike-actions";
-import { Button } from "./ui";
+import { Brand, Button, PageHeading, SkipLink } from "./ui";
 import { useStations } from "./use-stations";
 
 export function GuestApp({ onSignIn }: { onSignIn: () => void }) {
@@ -23,16 +23,18 @@ export function GuestApp({ onSignIn }: { onSignIn: () => void }) {
 
   return (
     <SignInContext.Provider value={onSignIn}>
+      <title>Stations | Vélo’v+</title>
       <div className="app-layout">
-        <a className="skip-link" href="#main-content">Aller au contenu</a>
+        <SkipLink/>
         <aside className="sidebar">
+          <Brand/>
           <nav className="main-navigation" aria-label="Navigation principale">
             <button className="nav-link active" aria-current="page"><MapPinIcon size={21} weight="light" aria-hidden="true"/>Stations</button>
           </nav>
         </aside>
         <div className="app-main">
           <header className="app-header">
-            <h1>Stations</h1>
+            <PageHeading title="Stations" freshAt={resource.kind === "ready" ? resource.data.updatedAt : null}/>
             <div className="header-actions">
               <button className="icon-button" title="Actualiser" aria-label="Actualiser les stations" onClick={reload} disabled={pending}>
                 <ArrowClockwiseIcon className={pending ? "spin" : ""} size={20} weight="light"/>
@@ -40,7 +42,7 @@ export function GuestApp({ onSignIn }: { onSignIn: () => void }) {
               <Button variant="ghost" className="header-signin" onClick={onSignIn}><SignInIcon size={19} weight="light" aria-hidden="true"/>Se connecter</Button>
             </div>
           </header>
-          <main id="main-content" className="main-content">
+          <main id="main-content" className="main-content" tabIndex={-1}>
             <div className="page-slot"><StationsPage resource={resource} reload={reload} reloading={pending} favorites={favorites} account={null} onFavorite={favorite}/></div>
           </main>
         </div>

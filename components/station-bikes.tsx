@@ -79,20 +79,21 @@ function BikeRow({ item, mine, onOpen }: { item: AssessedBike; mine: boolean; on
   const rating = score(bike);
   return (
     <li>
-      <button className={verdict === "avoid" ? "bike-row bike-row-avoid" : "bike-row"} data-bike={bike.number} onClick={onOpen}>
+      <button className="bike-row" data-bike={bike.number} onClick={onOpen}>
         <span className="trip-icon"><type.icon size={bike.type === "electrical" ? 18 : 20} weight="light" aria-hidden="true"/></span>
         <span className="bike-row-main">
           <strong className="bike-number"><span className="sr-only">Vélo {type.label.toLowerCase()} </span>{bike.number}</strong>
           <span className="bike-meta">{bike.standNumber != null ? `Borne ${bike.standNumber}` : "Borne inconnue"}{bike.isReserved || mine ? <span className="bike-reserved">Réservé</span> : null}</span>
           {verdict === "recommended" ? (
             <span className="bike-verdict"><span className="card-tag bike-pick"><span className="card-tag-icon"><ThumbsUpIcon size={11} weight="bold" aria-hidden="true"/></span>Recommandé</span></span>
-          ) : verdict === "avoid" ? <span className="sr-only">À éviter</span> : null}
+          ) : null}
         </span>
         <span className="bike-row-facts">
           {rating != null ? <span className="bike-score"><StarIcon size={15} weight="fill" aria-hidden="true"/><span className="sr-only">Note </span>{formatScore(rating)}<span className="sr-only"> sur 5</span></span> : null}
           {bike.batteryPercent != null ? <BatteryLevel percent={bike.batteryPercent}/> : null}
         </span>
         <CaretRightIcon className="trip-arrow" size={16} weight="light" aria-hidden="true"/>
+        {verdict === "avoid" && !bike.isReserved ? <span className="bike-warning"><WarningIcon size={14} weight="bold" aria-hidden="true"/><span>{item.reasons[0]}</span></span> : null}
       </button>
     </li>
   );
@@ -112,7 +113,7 @@ function VerdictMark({ verdict }: { verdict: AssessedBike["verdict"] }) {
   return <span className={recommended ? "verdict-mark" : "verdict-mark verdict-mark-avoid"} role="img" aria-label={label} title={label}><MarkIcon size={18} weight="bold" aria-hidden="true"/></span>;
 }
 
-function StationActions({ bike, station, onDone }: { bike: Bike; station: Station; onDone: () => void }) {
+function StationActions({ bike, station, onDone, onOther }: { bike: Bike; station: Station; onDone: () => void; onOther: () => void }) {
   const account = useContext(BookingsContext);
   const signIn = useContext(SignInContext);
   const booking = account?.bookings.find((item) => item.bikeNumber === bike.number) ?? null;
@@ -122,7 +123,7 @@ function StationActions({ bike, station, onDone }: { bike: Bike; station: Statio
       <div className="bike-action-buttons bike-action-start"><Button onClick={signIn}><SignInIcon size={17} weight="light" aria-hidden="true"/>Se connecter</Button></div>
     </section>
   ) : null;
-  return <BikeActions place={{ stationNumber: station.number, stationName: station.name, standNumber: bike.standNumber, bikeNumber: bike.number, lat: station.lat, lon: station.lon }} booking={booking} onDone={onDone}/>;
+  return <BikeActions place={{ stationNumber: station.number, stationName: station.name, standNumber: bike.standNumber, bikeNumber: bike.number, lat: station.lat, lon: station.lon }} booking={booking} onDone={onDone} onOther={onOther}/>;
 }
 
 function BikeSheet({ item, actions, atStation = true }: { item: AssessedBike; actions?: ReactNode; atStation?: boolean }) {
@@ -134,16 +135,17 @@ function BikeSheet({ item, actions, atStation = true }: { item: AssessedBike; ac
   return (
     <div className="bike-sheet">
       <div className="detail-type"><Eyebrow icon={type.icon}>{type.label}</Eyebrow>{bike.isReserved && !mine ? <span className="bike-reserved">Réservé</span> : null}</div>
-      {bike.status !== "AVAILABLE" ? <p className="bike-sheet-status">{bike.statusLabel ?? "Statut inconnu"}</p> : null}
+      {bike.status === null ? <p className="bike-sheet-status">L’état de ce vélo n’est pas connu.</p> : mine && bike.status !== "AVAILABLE" && bike.statusLabel ? <p className="bike-sheet-status">{bike.statusLabel}</p> : null}
+      {item.verdict === "avoid" && !mine ? <p className="bike-sheet-warning"><WarningIcon size={17} weight="bold" aria-hidden="true"/><span><strong>À éviter</strong>{item.reasons.map((reason) => <span key={reason}>{reason}.</span>)}</span></p> : null}
       {actions}
       <dl className="account-details bike-details">
+        {atStation ? <div><dt>Borne</dt><dd className="bike-stand">{bike.standNumber ?? "Non renseigné"}</dd></div> : null}
         <div><dt>Note</dt><dd>{bike.rating && rating != null ? (
-          <><span className="bike-rating"><Stars value={rating}/><span>{formatScore(rating)}<span className="bike-out-of">/5</span></span></span><small>{formatCountSans(bike.rating.count)} avis{fromNow(bike.rating.lastAt) ? ` · Dernier avis ${fromNow(bike.rating.lastAt)}` : ""}</small></>
+          <><span className="bike-rating"><Stars value={rating}/><span>{formatScore(rating)}<span className="bike-out-of">/5</span></span></span><small>{formatCountSans(bike.rating.count)} avis{fromNow(bike.rating.lastAt) ? `, ${bike.rating.count > 1 ? "le dernier " : ""}${fromNow(bike.rating.lastAt)}` : ""}</small></>
         ) : "Pas encore d’avis"}</dd></div>
         {bike.type === "electrical" ? <div><dt>Batterie</dt><dd>{bike.batteryPercent != null ? <BatteryLevel percent={bike.batteryPercent}/> : "Non renseigné"}</dd></div> : null}
         <DateFact label="Dernier trajet" value={bike.lastTripAt} withAgo/>
         {late ? <div><dt>Prochain contrôle</dt><dd>En retard<small>{late}</small></dd></div> : <DateFact label="Prochain contrôle" value={bike.nextCheckAt} withAgo/>}
-        {atStation ? <div><dt>Borne</dt><dd>{bike.standNumber ?? "Non renseigné"}</dd></div> : null}
       </dl>
       <details className="bike-more">
         <summary>Détails<CaretDownIcon size={14} weight="bold" aria-hidden="true"/></summary>
@@ -161,7 +163,7 @@ function BikeSheet({ item, actions, atStation = true }: { item: AssessedBike; ac
 function BikesSkeleton({ station }: { station: Station }) {
   const count = station.mechanical + station.electrical;
   const picks = Number(station.mechanical > 0) + Number(station.electrical > 0);
-  if (!count) return <EmptyState><Ghost>Aucun vélo à cette station.</Ghost></EmptyState>;
+  if (!count) return <EmptyState><Ghost>Il n’y a aucun vélo à cette station.</Ghost></EmptyState>;
   return (
     <ul className="bikes-list" aria-busy="true" aria-label="Chargement des vélos">
       {Array.from({ length: count }, (_, index) => (
@@ -181,15 +183,15 @@ function BikesSkeleton({ station }: { station: Station }) {
 }
 
 function BikeSheetSkeleton({ atStation = true }: { atStation?: boolean }) {
-  const twoLines = <><Ghost>Il y a 2 h</Ghost><small><Ghost>12 oct. 2026, 08:42</Ghost></small></>;
+  const twoLines = <><Ghost>Il y a 2 heures</Ghost><small><Ghost>12 oct. 2026, 08:42</Ghost></small></>;
   return (
     <div className="bike-sheet" aria-busy="true" aria-label="Chargement du vélo">
       <div className="detail-type"><span className="eyebrow skeleton" aria-hidden="true"><span className="eyebrow-icon"/>Mécanique</span></div>
       <dl className="account-details bike-details">
-        <div><dt>Note</dt><dd><span className="bike-rating skeleton-text" aria-hidden="true"><Stars value={4.5}/><span>4,5<span className="bike-out-of">/5</span></span></span><small><Ghost>12 avis · Dernier avis il y a 3 j</Ghost></small></dd></div>
+        {atStation ? <div><dt>Borne</dt><dd className="bike-stand"><Ghost>12</Ghost></dd></div> : null}
+        <div><dt>Note</dt><dd><span className="bike-rating skeleton-text" aria-hidden="true"><Stars value={4.5}/><span>4,5<span className="bike-out-of">/5</span></span></span><small><Ghost>12 avis, le dernier il y a 3 jours</Ghost></small></dd></div>
         <div><dt>Dernier trajet</dt><dd>{twoLines}</dd></div>
         <div><dt>Prochain contrôle</dt><dd>{twoLines}</dd></div>
-        {atStation ? <div><dt>Borne</dt><dd><Ghost>12</Ghost></dd></div> : null}
       </dl>
       <details className="bike-more" inert><summary>Détails<CaretDownIcon size={14} weight="bold" aria-hidden="true"/></summary></details>
     </div>
@@ -249,7 +251,7 @@ export function StationBikes({ station, onClose }: { station: Station; onClose: 
           <button className="icon-button" onClick={onClose} disabled={sending} aria-label="Fermer"><XIcon size={20} weight="light"/></button>
         </div>
       </div>
-      {opened ? <BikeSheet item={opened} actions={<StationActions bike={opened.bike} station={station} onDone={onClose}/>}/> : (
+      {opened ? <BikeSheet item={opened} actions={<StationActions bike={opened.bike} station={station} onDone={onClose} onOther={() => { back(); void load(); }}/>}/> : (
         <>
           {bikes.kind !== "error" && count !== 0 ? <p className="result-count bikes-count" role="status">{count === null ? "Chargement des vélos…" : `${count} vélo${count > 1 ? "s" : ""} à la station`}</p> : null}
           {bikes.kind === "loading" ? (
@@ -260,7 +262,7 @@ export function StationBikes({ station, onClose }: { station: Station; onClose: 
             <ul className="bikes-list" ref={list} aria-label={`Vélos à ${station.name}`}>
               {assessed.map((item) => <BikeRow key={item.bike.number} item={item} mine={own.has(item.bike.number)} onOpen={() => setSelected(item.bike.number)}/>)}
             </ul>
-          ) : <EmptyState>Aucun vélo à cette station.</EmptyState>}
+          ) : <EmptyState>Il n’y a aucun vélo à cette station.</EmptyState>}
         </>
       )}
     </Modal>

@@ -54,19 +54,19 @@ test("a release succeeds on transactionState OK only, not on HTTP 200", async ()
 test("release refusals map to the app's French messages and keep the raw code and message", async () => {
   const reserved = await postRelease(release, recorder({ status: 404, body: { code: "trips.exception.bookings.already.reserved", message: "Bike reserved by another user" } }).send);
   assert.deepEqual([reserved.ok, reserved.httpStatus, reserved.code, reserved.detail], [false, 404, "trips.exception.bookings.already.reserved", "Bike reserved by another user"]);
-  assert.match(reserved.message ?? "", /^Vélo réservé par un autre usager/);
+  assert.match(reserved.message ?? "", /^Ce vélo est réservé par un autre usager/);
   for (const [code, message] of [
-    ["kiwi.exception.customer.insuffisant.right", "Abonnement hors validité."],
-    ["trips.exception.invalid.customer.maxBikesRented", "Impossible de libérer le vélo, un autre trajet est en cours."],
-    ["kiwi.exception.customer.rent.time.limit", "Délai entre deux courses non écoulé."],
+    ["kiwi.exception.customer.insuffisant.right", "Votre abonnement n’est pas valide en ce moment."],
+    ["trips.exception.invalid.customer.maxBikesRented", "Vous avez déjà un trajet en cours. Terminez-le avant de prendre un autre vélo."],
+    ["kiwi.exception.customer.rent.time.limit", "Il faut attendre un peu entre deux trajets. Réessayez dans quelques minutes."],
     ["kiwi.exception.customer.paymentmode.not.valid", "Veuillez mettre à jour votre mode de paiement."],
-    ["kiwi.exception.no.release.bike", "Problème technique lors de la libération du vélo."]
+    ["kiwi.exception.no.release.bike", "Un problème technique empêche de libérer ce vélo."]
   ]) assert.equal((await postRelease(release, recorder({ status: 400, body: { code } }).send)).message, message);
 });
 
 test("a refusal without a JSON body falls back to the Bloot-Error-Code header, and a bare 403 stays uncertain", async () => {
   const header = await postRelease(release, recorder({ status: 400, text: "", headers: { "Bloot-Error-Code": "kiwi.exception.customer.insuffisant.right" } }).send);
-  assert.deepEqual([header.code, header.message], ["kiwi.exception.customer.insuffisant.right", "Abonnement hors validité."]);
+  assert.deepEqual([header.code, header.message], ["kiwi.exception.customer.insuffisant.right", "Votre abonnement n’est pas valide en ce moment."]);
   const tomcat = await postRelease(release, recorder({ status: 403, text: "<html><body>HTTP Status 403</body></html>" }).send);
   assert.equal(tomcat.code, null);
   assert.equal(tomcat.message, "Vélo’v ne répond pas. Le vélo est peut-\u2060être déverrouillé.");

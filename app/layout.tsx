@@ -8,7 +8,6 @@ const serif = localFont({ src: "./fonts/VelovGlyphic-Regular.woff2", weight: "40
 const sans = DM_Sans({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "Vélo’v+",
   description: "Compte Vélo’v, trajets et points.",
   robots: { index: false, follow: false },
   icons: { icon: "/icon.svg" }

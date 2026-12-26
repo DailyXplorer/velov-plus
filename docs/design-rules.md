@@ -54,6 +54,8 @@ These are the owner's product rules. They apply to the web app and the iOS app (
 - Nothing shifts when a scrollbar appears or a window opens: `html { scrollbar-gutter: stable; }`, `.modal { scrollbar-gutter: stable both-edges; }` and `scrollbar-gutter: stable` on every own scroll container (bikes drawer, station sheet). Menus are excluded (select popover, search results overlay): they float over the page with a fixed width, so their own scrollbar shifts nothing around them, and a reserved gutter only makes the row highlight end further from the right edge than from the left. Check a new overlay or scroller with `getBoundingClientRect` before and after opening.
 - Make loading skeletons pixel-faithful copies of the loaded layout (same wrapper classes, gaps, item count, heights, radii), in one single stage (never 3 cards then 6), with a neutral mist shimmer. Verify by measuring skeleton and loaded boxes in a preview route at 1280 and 390.
 - Every tab opens scrolled to the top (tab click, browser back/forward). Never rebuild a tab on switch: every page stays mounted (hidden/opacity, or a persistent map host) so the Leaflet map and its pins are created once; scroll with `window.scrollTo`. Rebuilding recreates hundreds of pins and freezes on every switch.
+- Sidebar (desktop): the « Vélo’v+ » wordmark sits above the tabs and « Se déconnecter » is a full navigation row at the bottom. The header shows « Mis à jour à HH:MM » under the page title.
+- Overview on phone: the map comes first, then the metric cards. The skeleton follows the same order.
 - Desktop header: the page title's cap height starts on the same line as the top of the first sidebar tab pill (`.app-header` padding-top 29px / bottom 43px against the sidebar's 36px). Keep them aligned on every tab; measure with `getBoundingClientRect` and canvas font metrics, not by eye.
 - Stat figures never float on the page: big numbers (Points Solde / Total gagné) sit in equal cards on the same surface and grid as the blocks around them (mist background, radius 16, side by side, full width), pill on top, number below.
 - Text next to a big number must not look smaller: a two-line label beside a 56px number uses 28px lines (same total height), scaled with the number's breakpoints.
@@ -69,7 +71,7 @@ These are the owner's product rules. They apply to the web app and the iOS app (
 
 - Guest mode (« Continuer sans compte ») is the signed-in design with fewer features, on web and iOS: the same components, tokens, radii, margins and styles. A guest conditional only hides an account feature (other tabs, booking, unlock, account favourites sync, logout). It never changes layout or style, and there is no guest-only class or rule.
 - Spacing that exists for a hidden feature is keyed on that feature, never on the mode. On the web the bottom padding that clears the phone tab bar applies under `.app-layout:has(> .mobile-navigation)`, so without the bar the Stations map keeps the same 12 px gap above the bottom edge that it keeps above the bar. Every page render sits in a `.page-slot` wrapper (guest page, signed-in pages and the signed-in loading skeleton), so every layout selector keyed on it matches all of them.
-- A sign-in entry that replaces a hidden feature reuses the control it replaces. In the bike sheet, « Se connecter » is a button in the same `.bike-action-buttons` row as Réserver/Déverrouiller, shown only for a bike the signed-in sheet would offer. In the header, « Se connecter » takes the avatar's slot and tokens (mist fill, 40 px tall, 44 px on phone, red hover).
+- A sign-in entry that replaces a hidden feature reuses the control it replaces. In the bike sheet, « Se connecter » is a button in the same `.bike-action-buttons` row as Réserver/Déverrouiller, shown only for a bike the signed-in sheet would offer. In the header, « Se connecter » sits beside Actualiser (mist fill, 40 px tall, 44 px on phone, red hover).
 - Guest mode never makes an account call. An expired session and « Continuer sans compte » clear the session cookies locally (`POST /api/auth/forget`, no remote logout), so the next load opens the guest map instead of retrying the dead session. Every expiry also drops the bookings, the pending unlock and the « Trajet terminé » sheet.
 - Prove it with guest and signed-in screenshot pairs at 390 and 1280 for each screen (Stations map with and without a card, station bikes, bike sheet, search, menus, header).
 
@@ -77,24 +79,24 @@ These are the owner's product rules. They apply to the web app and the iOS app (
 
 - Show no self-evident or all-is-well information. A bike listed in a station is obviously docked (show status only when unusual, such as maintenance); account flags (Actif, Complet, Valide) appear only when there is a problem; drop curiosity fields that do not help pick a bike.
 - Add no explanatory text: no « à vol d’oiseau », no reason line under « Recommandé », no methodology notes in Statistiques, no bike type in the trip Live Activity.
-- Lists stay compact: at most one badge per row (« Recommandé »), never the same label twice in a row; a bike to avoid is only greyed out, with no « À éviter » text.
-- Bike sheet verdict: a round icon mark beside the bike number in the sheet title (`VerdictMark`: red circle and white thumbs-up for recommended, grey circle and warning for avoid; label as title/aria). Never put it next to the Mécanique/Électrique pill and never in a tinted callout listing reasons: the criteria stay internal.
+- Lists stay compact: at most one badge per row (« Recommandé »), never the same label twice in a row. A bike to avoid keeps readable colours and shows its first reason under the row, as a sentence in the error colour with the warning icon (« Ce vélo n’a pas été utilisé depuis 3 jours »).
+- Bike sheet verdict: a round icon mark beside the bike number in the sheet title (`VerdictMark`: red circle and white thumbs-up for recommended, grey circle and warning for avoid; label as title/aria). Never put it next to the Mécanique/Électrique pill. A bike to avoid lists its reasons on the sheet, under « À éviter », in a white card with the ink-line ring. The dock number is the first line of the details.
 - The owner’s own reservation is never a reason to avoid a bike: the bike sheet shows the booking instead of an « À éviter · Réservé » verdict (bike-score must know the booked bike number).
 - Detail sheets: useful facts on top, secondary ones in a collapsed native `<details>` « Détails » (trip sheet: « Vous avez déjà noté ce vélo », trip code, unusual status). The bike type and its clickable number stay visible under the date. A disclosure with nothing inside does not render. Optional lines (discount, points) render only when non-empty.
 - A bike's « Prochain contrôle » in the past reads « En retard » with « Prévu le <date> » under it (`lateCheck` in `lib/bike-score.ts`), never « Il y a 18 j ».
 - Show a litigious trip at once: its banner and the rate card stay visible, never inside « Détails » The banner has the ink-line ring and the « Écrire au service client » button (envelope icon), which opens the in-app form with this trip chosen; no mailto link.
 - The API has no trip distance: show the haversine between stations as « ≈ 600 m », with no « à vol d’oiseau » caption.
-- Account: no account name in the sidebar (icon only); the avatar shows an icon while loading, never a placeholder letter.
-- Show the Account tab’s logout button only on mobile (the sidebar has it on desktop), filled red with white text and icon, same on iOS.
+- Account: no account name and no avatar in the sidebar or the header.
+- Web logout on phone: an icon button beside Actualiser in the header, on every tab, with the same mist circle. The Account page has no logout button.
 - Never offer payment-method entry, plan or badge purchase: leave them to the official site.
 
 ## French copy
 
 - Capitalise every segment that starts a line or follows a separator (« · », « — »): « Vélo 27619 · Borne 4 », « 91 avis · Le dernier il y a 4 h ». Lowercase only after « : » or mid-sentence. The UPPERCASE of buttons and labels stays.
+- Write whole sentences with a subject and a verb wherever the app tells the user something: « Ce vélo n’a pas été utilisé depuis 3 jours », never « Pas utilisé depuis 3 jours ». Labels, titles and buttons stay short, and a sentence never makes a screen heavier.
 - Write natural, short, idiomatic French, as SNCF Connect would: one idea per sentence, vouvoiement, no translated-English clause chains (« X, puis Y. Elle ne… »), « minutes » in sentences and « min » only in compact data. Drop caveats that do not prevent a costly mistake (« ne s’annule pas »).
 - Write « peut-être » with a word joiner (U+2060) after the hyphen in every message, so it never breaks into « peut- / être ».
 - Put a non-breaking space before ? ! : ; on the web as on iOS, and between a number and its unit (« 18 min », « 2 h », « 84 % », « 200 m » in a sentence). Distances from `formatDistance` keep a plain space, as on iOS.
-- Write whole sentences with a subject and a verb wherever the app tells the user something: « Ce vélo n’a pas été utilisé depuis 3 jours », never « Pas utilisé depuis 3 jours ». Labels, titles and buttons stay short, and a sentence never makes a screen heavier.
 - Show « Inactif » under a subscription without an end date only when it is inactive; never show « Actif ».
 - Make section and card titles noun phrases, never sentences or bare enumerations (« Horaires de départ », « Répartition par type de vélo », « Temps à vélo par mois »). Put no subtitle or caption beside a title (« En minutes »): units belong on the axis.
 - Action buttons and card titles carry no cost or duration (« Réserver », « Inviter un ami »). The cost appears only in the confirmation step, as the cost line alone.
@@ -120,9 +122,9 @@ These are the owner's product rules. They apply to the web app and the iOS app (
 
 ## Active booking banner
 
-One slim line on solid red. The clock icon sits inside a 34px white-ring circle, followed by the countdown alone (no « Réservé » pill, no word « reste »; `aria-label` « Vélo réservé, N min restantes »), then « Déverrouiller » as the card pill: white pill, white lock icon in a 32px red circle (`.eyebrow-icon`), label in ink. The countdown is Faculty Glyphic with proportional digits inside a fixed min-width box. Bike, dock and station appear in the unlock confirmation instead.
+One compact banner on solid red (`RedBanner`, `OnRedPill`). The clock icon sits inside a 34px white-ring circle, followed by the countdown (no « Réservé » pill, no word « reste »; `aria-label` « Vélo réservé, N min restantes »), the station with « Vélo N · Borne N » under it, then « Déverrouiller » as the card pill: white pill, white lock icon in a 32px red circle (`.eyebrow-icon`), label in ink. The countdown is Faculty Glyphic with proportional digits inside a fixed min-width box. When the time is up, a mist card says that the booking has expired and that the bike is available again.
 
-The ongoing trip uses the same banner (`RedBanner`, `OnRedPill`) at the top of the overview: the bike icon in the white-ring circle, the elapsed time (« 06:00 », « 1:06:00 » from one hour), then « 15 minutes de plus » as the pill with the timer icon. Its `aria-label` is « Trajet en cours depuis N min ». It shows no « Trajet en cours » text and no station name.
+The ongoing trip uses the same banner at the top of every page: the bike icon in the white-ring circle, the elapsed time (« 06:00 », « 1:06:00 » from one hour), « Trajet en cours » with « Vélo pris à HH:MM à <station> » under it, then « Trouver une place », which opens the Stations map filtered on free places, and « 15 minutes de plus ». Its `aria-label` is « Trajet en cours depuis N min ». On phone the buttons take a second row, at equal widths and without their icon when there are two.
 
 ## Maps
 
