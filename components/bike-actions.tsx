@@ -5,7 +5,7 @@ import { z } from "zod";
 import { BicycleIcon, ClockIcon, type Icon, LetterCirclePIcon, LockOpenIcon, TimerIcon, WarningIcon, XIcon } from "./icons";
 import { BOOKING_MINUTES, BOOKING_POINTS, RELEASE_DISTANCE, RELEASE_SECONDS, type Booking, type Outcome, type Trip, bookingSchema, formatDate } from "@/lib/models";
 import { haversine } from "@/lib/geo";
-import { NOT_APPLIED, UNVERIFIED, isUncertain } from "@/lib/outcome";
+import { UNVERIFIED, isUncertain, refusesBike } from "@/lib/outcome";
 import { bookingCheck, pollUnlock, releaseUntil, rideMessage, sendBikeAction, unlockCheck } from "@/lib/bike-action";
 import { tripCheckSchema } from "@/lib/trip-end";
 import { ACCOUNT_HEADER, blockedMessage, runOnce, settleHeld } from "@/lib/operations";
@@ -97,7 +97,7 @@ function Confirm({ action, place, failure, onCancel, onClose, onConfirm, onVerif
     </>
   );
   if (failure) {
-    const sameBike = !onOther || failure.message === NOT_APPLIED || failure.code === "local.unavailable";
+    const sameBike = !onOther || !refusesBike(failure);
     return (
       <>
         <p className="bike-action-question">{action === "book" ? "La réservation n’a pas abouti" : "Le déverrouillage n’a pas abouti"}</p>

@@ -5,7 +5,7 @@ import { type AutoSpendResult, type Outcome, type ProfileBody, type RateBody, ty
 import { haversine } from "./geo.ts";
 import { VelovError } from "./auth-protocol.ts";
 import { sendWrite } from "./write-transport.ts";
-import { isUncertain } from "./outcome.ts";
+import { SESSION_REFUSED, isUncertain } from "./outcome.ts";
 
 export const API = "https://api.cyclocity.fr";
 export const BASE = `${API}/contracts/lyon`;
@@ -111,7 +111,6 @@ export const MAYBE_SENT = {
 };
 const releaseFailed = "Le déverrouillage n’a pas abouti.";
 const bookingFailed = "La réservation de votre vélo n’a pas fonctionné.";
-const sessionRefused = "Votre session n’est plus valide. Reconnectez-vous.";
 const errorBody = z.object({ code: lenient(z.string()), message: lenient(z.string()), transactionState: lenient(z.string()) }).catch({ code: null, message: null, transactionState: null });
 
 export const rawBooking = z.object({ id: z.string(), stationNumber: z.number(), standNumber: lenient(z.number()), bikeId: lenient(z.string()), endTime: lenient(z.string()) });
@@ -139,14 +138,14 @@ export function releaseOutcome(httpStatus: number, reply: { code: string | null;
   const { code, detail, transactionState } = reply;
   const ok = httpStatus === 200 && transactionState === "OK";
   const uncertain = isUncertain({ ok, httpStatus, transactionState, code, message: null, detail });
-  const message = ok ? null : code && releaseCodes[code] ? releaseCodes[code] : transactionState && releaseStates[transactionState] ? releaseStates[transactionState] : uncertain ? MAYBE_SENT.unlock : httpStatus === 403 ? sessionRefused : releaseFailed;
+  const message = ok ? null : code && releaseCodes[code] ? releaseCodes[code] : transactionState && releaseStates[transactionState] ? releaseStates[transactionState] : uncertain ? MAYBE_SENT.unlock : httpStatus === 403 ? SESSION_REFUSED : releaseFailed;
   return { ok, httpStatus, transactionState, code, message, detail };
 }
 
 export function bookingOutcome(httpStatus: number, reply: { code: string | null; detail: string | null }): Outcome {
   const ok = httpStatus >= 200 && httpStatus < 300;
   const uncertain = isUncertain({ ok, httpStatus, transactionState: null, code: reply.code, message: null, detail: reply.detail });
-  const message = ok ? null : reply.code && bookingCodes[reply.code] ? bookingCodes[reply.code] : uncertain ? MAYBE_SENT.book : httpStatus === 403 ? sessionRefused : bookingFailed;
+  const message = ok ? null : reply.code && bookingCodes[reply.code] ? bookingCodes[reply.code] : uncertain ? MAYBE_SENT.book : httpStatus === 403 ? SESSION_REFUSED : bookingFailed;
   return { ok, httpStatus, transactionState: null, code: reply.code, message, detail: reply.detail };
 }
 
@@ -208,7 +207,7 @@ export async function accountCall(url: string, init: { method: "POST" | "PATCH" 
   const ok = response.ok && proves({ status: response.status, text: reply.text, value: reply.value });
   const unproven = response.ok && !ok;
   const answered: Outcome = { ok, httpStatus: response.status, transactionState: null, code: reply.code ?? (unproven ? UNCONFIRMED : null), message: null, detail: reply.detail };
-  const outcome: Outcome = { ...answered, message: ok ? null : unproven ? unconfirmed : reply.code && accountCodes[reply.code] ? accountCodes[reply.code] : isUncertain(answered) ? maybe : response.status === 403 ? sessionRefused : failed };
+  const outcome: Outcome = { ...answered, message: ok ? null : unproven ? unconfirmed : reply.code && accountCodes[reply.code] ? accountCodes[reply.code] : isUncertain(answered) ? maybe : response.status === 403 ? SESSION_REFUSED : failed };
   return { outcome, value: response.ok ? reply.value : null };
 }
 

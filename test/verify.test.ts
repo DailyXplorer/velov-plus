@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { type Check, HISTORY_LAG, NOT_APPLIED, isUncertain, noAnswer, routeFailure, settle } from "../lib/outcome.ts";
+import { type Check, HISTORY_LAG, NOT_APPLIED, isUncertain, noAnswer, refusesBike, routeFailure, settle } from "../lib/outcome.ts";
+import { bookingOutcome, refusal, releaseOutcome } from "../lib/cyclocity.ts";
 import { autoSpendCheck, favoriteCheck, profileCheck, ratingCheck, renewalCheck } from "../lib/checks.ts";
 import { sendStars } from "../lib/trip-end.ts";
 import type { Dashboard, Outcome, Trip } from "../lib/models.ts";
@@ -129,4 +130,20 @@ test("R2: the four settings write through the shared operation store and reopen 
   assert.equal(dashboard.match(/<FavoriteButton [^\n]*account=\{account\}/g)?.length, 1);
   assert.equal(dashboard.match(/<StationTitle [^\n]*account=\{account\}/g)?.length, 2);
   assert.match(source("components/companion.tsx"), /<StationsPage [^\n]*account=\{state\.data\.profile\.email\}/);
+});
+
+test("another bike is proposed only when the refusal is about this one, never when it is about the account", () => {
+  const release = (httpStatus: number, code: string | null, transactionState: string | null = null) => releaseOutcome(httpStatus, { code, detail: null, transactionState });
+  for (const outcome of [
+    bookingOutcome(409, { code: "booking.exception.bike.already.reserved", detail: null }),
+    release(404, "trips.exception.bookings.already.reserved"), release(404, "kiwi.exception.no.release.bike"), release(200, null, "NOT_CONNECTED"),
+    refusal("local.bike.gone", "x"), refusal("local.bike.reserved", "x")
+  ]) assert.equal(refusesBike(outcome), true, outcome.code ?? outcome.transactionState ?? "");
+  for (const outcome of [
+    ...["trips.exception.invalid.customer.maxBikesRented", "trips.exception.invalid.customer.credit", "kiwi.exception.customer.rent.time.limit", "kiwi.exception.customer.insuffisant.right", "kiwi.exception.customer.paymentmode.not.valid", "other"].map((code) => release(403, code)),
+    bookingOutcome(403, { code: "bookings.exception.not.authorized", detail: null }),
+    refusal("local.no.subscription", "x"), refusal("local.unavailable", "x"), routeFailure(409, { code: "local.account.changed", error: "x" }, ""),
+    { ...noAnswer(""), message: NOT_APPLIED }
+  ]) assert.equal(refusesBike(outcome), false, outcome.code ?? "");
+  assert.match(readFileSync("components/bike-actions.tsx", "utf8"), /const sameBike = !onOther \|\| !refusesBike\(failure\);/);
 });
