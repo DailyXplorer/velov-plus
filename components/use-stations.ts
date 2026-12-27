@@ -12,6 +12,7 @@ export function useStations(watching = true) {
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false);
   const loadedAt = useRef<number | null>(null);
+  const failed = useRef(false);
   const reload = useCallback(() => {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -20,13 +21,13 @@ export function useStations(watching = true) {
       .then((data) => { loadedAt.current = Date.now(); setResource({ kind: "ready", data }); }, (error: unknown) => {
         const failure = loadError(error, unavailable);
         if (loadedAt.current !== null) toaster.show(REFRESH_FAILED);
-        else setResource({ kind: "error", ...failure });
+        else { failed.current = true; setResource({ kind: "error", ...failure }); }
       })
       .finally(() => { inFlight.current = false; setPending(false); });
   }, []);
   useEffect(() => {
     if (!watching) return;
-    const back = () => { if (document.visibilityState === "visible" && isStale(loadedAt.current)) reload(); };
+    const back = () => { if (document.visibilityState === "visible" && isStale(loadedAt.current, failed.current)) reload(); };
     document.addEventListener("visibilitychange", back);
     return () => document.removeEventListener("visibilitychange", back);
   }, [watching, reload]);

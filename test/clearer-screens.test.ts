@@ -22,11 +22,13 @@ test("a confirmation toast carries its own tone and still closes after five seco
   assert.equal(favoriteSaved("Bellecour", false), "La station Bellecour a été retirée de vos favoris.");
 });
 
-test("stations are read again on return only when they are more than a minute old", () => {
-  assert.equal(isStale(null, 1_000_000), false);
-  assert.equal(isStale(1_000_000, 1_000_000 + STALE_AFTER), false);
-  assert.equal(isStale(1_000_000, 1_000_001 + STALE_AFTER), true);
-  assert.match(source("components/use-stations.ts"), /visibilityState === "visible" && isStale\(loadedAt\.current\)\) reload\(\)/);
+test("stations are read again on return when they are more than a minute old or were never read", () => {
+  assert.equal(isStale(null, false, 1_000_000), false, "the first read is still on its way");
+  assert.equal(isStale(null, true, 1_000_000), true, "the first read failed");
+  assert.equal(isStale(1_000_000, false, 1_000_000 + STALE_AFTER), false);
+  assert.equal(isStale(1_000_000, false, 1_000_001 + STALE_AFTER), true);
+  assert.match(source("components/use-stations.ts"), /else \{ failed\.current = true; setResource\(\{ kind: "error"/);
+  assert.match(source("components/use-stations.ts"), /visibilityState === "visible" && isStale\(loadedAt\.current, failed\.current\)\) reload\(\)/);
 });
 
 test("a station title drops the district prefix", () => {
