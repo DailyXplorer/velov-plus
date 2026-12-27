@@ -163,8 +163,9 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
     if (action === "book") toaster.confirm(`Le vélo ${place.bikeNumber} vous est réservé pendant ${BOOKING_MINUTES}\u00a0minutes à la borne ${place.standNumber}.`);
     else {
       account?.unlocked(tripId, place.bikeNumber);
-      if (sentAt === null) toaster.confirm(`Votre trajet avec le vélo ${place.bikeNumber} a commencé.`);
-      else account?.released({ place, until: new Date(sentAt + RELEASE_SECONDS * 1_000).toISOString() });
+      const until = sentAt === null ? 0 : sentAt + RELEASE_SECONDS * 1_000;
+      if (until > Date.now()) account?.released({ place, until: new Date(until).toISOString() });
+      else toaster.confirm(`Votre trajet avec le vélo ${place.bikeNumber} a commencé.`);
     }
     onDone();
   }
