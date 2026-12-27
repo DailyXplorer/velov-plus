@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { ArrowRightIcon, CaretRightIcon, type Icon, SpinnerGapIcon, StarIcon } from "./icons";
 import { type LoadError, formatDate } from "@/lib/models";
 
@@ -22,9 +22,9 @@ export function TextButton({ children, onClick }: { children: ReactNode; onClick
   return <button className="text-button" onClick={onClick}>{children}</button>;
 }
 
-export function FavoriteToggle({ favorite, pending = false, onClick }: { favorite: boolean; pending?: boolean; onClick: () => void }) {
+export function FavoriteToggle({ favorite, pending = false, onClick, ref }: { favorite: boolean; pending?: boolean; onClick: () => void; ref?: Ref<HTMLButtonElement> }) {
   return (
-    <button className={`icon-button favorite-button${favorite ? " is-favorite" : ""}`} aria-pressed={favorite} aria-busy={pending || undefined} aria-label={favorite ? "Retirer des favoris" : "Ajouter aux favoris"} onClick={onClick}>
+    <button ref={ref} className={`icon-button favorite-button${favorite ? " is-favorite" : ""}`} aria-pressed={favorite} aria-busy={pending || undefined} aria-label={favorite ? "Retirer des favoris" : "Ajouter aux favoris"} onClick={onClick}>
       <StarIcon size={19} weight={favorite ? "fill" : "light"}/>
     </button>
   );

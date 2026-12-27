@@ -383,7 +383,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
 
 function StationTitle({ station, favorite, account, onFavorite }: { station: Station; favorite: boolean } & Pick<Favorites, "account" | "onFavorite">) {
   return (
-    <div className="station-title"><h2>{station.name}</h2>{!onFavorite ? null : account ? <FavoriteButton station={station} favorite={favorite} account={account} onChanged={onFavorite}/>
+    <div className="station-title"><h2>{station.name}</h2>{!onFavorite ? null : account ? <FavoriteButton key={station.id} station={station} favorite={favorite} account={account} onChanged={onFavorite}/>
       : <FavoriteToggle favorite={favorite} onClick={() => onFavorite(station.number, !favorite)}/>}</div>
   );
 }

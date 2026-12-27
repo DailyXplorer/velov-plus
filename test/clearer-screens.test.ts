@@ -5,7 +5,7 @@ import { releaseUntil } from "../lib/bike-action.ts";
 import { assessBikes } from "../lib/bike-score.ts";
 import { bikeSchema, stationTitle } from "../lib/models.ts";
 import { STALE_AFTER, isStale } from "../lib/refresh-gate.ts";
-import { createToaster, favoriteSaved } from "../lib/toast.ts";
+import { createToaster, favoriteSaved, favoriteUnsure } from "../lib/toast.ts";
 
 const source = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
@@ -51,7 +51,10 @@ test("a bike to avoid says why, in a sentence, in the list and on its sheet", ()
 
 test("a favourite is saved in one tap, and asks only when the result is unknown", () => {
   const actions = source("components/account-actions.tsx");
-  assert.match(actions, /else if \(outcome\.ok\) saved\(\);\n\s+else if \(isUncertain\(outcome\)\) setAsking\(true\);/);
+  assert.match(actions, /else if \(outcome\.ok\) saved\(\);\n\s+else if \(isUncertain\(outcome\)\) \{ if \(star\.current\?\.offsetParent && !topModal\(\)\) setAsking\(true\); else toaster\.show\(favoriteUnsure\(station\.name, next\)\); \}/, "only over the card of its own station");
+  assert.match(source("components/dashboard.tsx"), /<FavoriteButton key=\{station\.id\}/);
+  assert.equal(favoriteUnsure("Bellecour", true), "Vélo’v ne répond pas. La station Bellecour a peut-\u2060être été ajoutée à vos favoris. Touchez son étoile pour vérifier.");
+  assert.equal(favoriteUnsure("Bellecour", false), "Vélo’v ne répond pas. La station Bellecour a peut-\u2060être été retirée de vos favoris. Touchez son étoile pour vérifier.");
   assert.match(actions, /if \(operation\) \{ setAsking\(true\); return; \}/, "a held result is never sent again by the star");
 });
 

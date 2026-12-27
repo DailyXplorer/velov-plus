@@ -7,12 +7,13 @@ import { ADDRESS_MAX, NAME_MAX, type Dashboard, type Outcome, type ProfileBody, 
 import { type Draft, changesOf, countries, countryName, draftOf } from "@/lib/profile-draft";
 import { type Check, UNCERTAIN, UNVERIFIED, isUncertain, networkFailure, technicalLine } from "@/lib/outcome";
 import { journal } from "@/lib/journal";
-import { favoriteSaved, toaster } from "@/lib/toast";
+import { favoriteSaved, favoriteUnsure, toaster } from "@/lib/toast";
 import { ACCOUNT_HEADER, type Operation, blockedMessage, runOnce, settleHeld } from "@/lib/operations";
 import { sessionGate } from "@/lib/session-gate";
 import { autoSpendCheck, favoriteCheck, profileMeta, storedProfileCheck } from "@/lib/checks";
 import { readDashboard } from "./get-json";
 import { operations, useAccountKey, useOperation, useSending } from "./operations";
+import { topModal } from "./toast";
 import { Button, FavoriteToggle, Modal, SelectField } from "./ui";
 
 const errorSchema = z.object({ error: z.string(), code: z.string().optional() });
@@ -128,6 +129,7 @@ export function AutoSpendSetting({ value, account, onChanged }: { value: boolean
 
 export function FavoriteButton({ station, favorite, account, onChanged }: { station: Station; favorite: boolean; account: string; onChanged: (number: number, favorite: boolean) => void }) {
   const [asking, setAsking] = useState(false);
+  const star = useRef<HTMLButtonElement>(null);
   const digest = useAccountKey(account);
   const operationKey = digest ? `favorite:${digest}:${station.number}` : null;
   const operation = useOperation(operationKey);
@@ -148,13 +150,13 @@ export function FavoriteButton({ station, favorite, account, onChanged }: { stat
     if (!stamp.live()) return;
     if (typeof outcome === "string") { const message = blockedMessage(outcome, operations.get(operationKey) !== null); if (message) toaster.show(message); }
     else if (outcome.ok) saved();
-    else if (isUncertain(outcome)) setAsking(true);
+    else if (isUncertain(outcome)) { if (star.current?.offsetParent && !topModal()) setAsking(true); else toaster.show(favoriteUnsure(station.name, next)); }
     else toaster.show(outcome.message ?? "Votre favori n’a pas pu être enregistré. Réessayez.");
   }
 
   return (
     <>
-      <FavoriteToggle favorite={sending ? next : favorite} pending={sending} onClick={() => void toggle()}/>
+      <FavoriteToggle ref={star} favorite={sending ? next : favorite} pending={sending} onClick={() => void toggle()}/>
       {asking ? (
         <ConfirmDialog title={next ? "Ajouter cette station à vos favoris ?" : "Retirer cette station de vos favoris ?"} onClose={() => setAsking(false)}
           operationKey={operationKey} meta={{ wanted: next ? 1 : 0 }}
