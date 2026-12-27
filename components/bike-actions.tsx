@@ -6,7 +6,7 @@ import { BicycleIcon, ClockIcon, type Icon, LetterCirclePIcon, LockOpenIcon, Tim
 import { BOOKING_MINUTES, BOOKING_POINTS, RELEASE_DISTANCE, RELEASE_SECONDS, type Booking, type Outcome, type Trip, bookingSchema, formatDate } from "@/lib/models";
 import { haversine } from "@/lib/geo";
 import { NOT_APPLIED, UNVERIFIED, isUncertain } from "@/lib/outcome";
-import { bookingCheck, pollUnlock, releaseEnd, sendBikeAction, unlockCheck } from "@/lib/bike-action";
+import { bookingCheck, pollUnlock, sendBikeAction, unlockCheck } from "@/lib/bike-action";
 import { tripCheckSchema } from "@/lib/trip-end";
 import { ACCOUNT_HEADER, blockedMessage, runOnce, settleHeld } from "@/lib/operations";
 import { sessionGate } from "@/lib/session-gate";
@@ -158,14 +158,13 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
 
   if (!account) return <p className="bike-action-signin">{signIn}</p>;
 
-  function finished(action: Action, tripId: string | null, sentAt: number) {
+  function finished(action: Action, tripId: string | null, sentAt: number | null) {
     account?.changed();
     if (action === "book") toaster.confirm(`Le vélo ${place.bikeNumber} vous est réservé pendant ${BOOKING_MINUTES}\u00a0minutes à la borne ${place.standNumber}.`);
     else {
       account?.unlocked(tripId, place.bikeNumber);
-      const until = releaseEnd(sentAt, tripId);
-      if (until) account?.released({ place, until });
-      else toaster.confirm(`Votre trajet avec le vélo ${place.bikeNumber} a commencé.${tripId ? ` Si le vélo est encore accroché, appuyez sur le bouton de la borne ${place.standNumber}.` : ""}`);
+      if (sentAt === null) toaster.confirm(`Votre trajet avec le vélo ${place.bikeNumber} a commencé.`);
+      else account?.released({ place, until: new Date(sentAt + RELEASE_SECONDS * 1_000).toISOString() });
     }
     onDone();
   }
@@ -193,12 +192,10 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
     if (!key || !digest) return true;
     const sender = { [ACCOUNT_HEADER]: digest };
     let tripId: string | null = null;
-    let sentAt = 0;
     const stamp = sessionGate.stamp();
     setChecking(true);
     setNotice(null);
     const settled = await settleHeld(operations, key, async (held) => {
-      sentAt = held.sentAt;
       const bikeNumber = Number(held.meta.bikeNumber ?? place.bikeNumber);
       if (action === "book") return bookingCheck(await accountJson("/api/bookings", z.array(bookingSchema), "", sender), bikeNumber);
       const found = unlockCheck(await accountJson("/api/trips/current", tripCheckSchema, "", sender), bikeNumber, held.at);
@@ -207,7 +204,7 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
     });
     setChecking(false);
     if (!stamp.live()) return settled?.kind !== "uncertain";
-    if (settled?.kind === "done") finished(action, tripId, sentAt);
+    if (settled?.kind === "done") finished(action, tripId, null);
     else if (settled?.kind === "refused") {
       setFailure(settled.outcome);
       setStep({ kind: "confirm", action });

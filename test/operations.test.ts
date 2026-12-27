@@ -129,43 +129,6 @@ test("F1: a POST that never answers ends uncertain after the action timeout and 
   assert.equal(route.calls.length, 1);
 });
 
-test("an uncertain unlock keeps the time it was sent, apart from the time its answer failed", async () => {
-  for (const store of [memoryStore(), null]) {
-    let clock = 1_000;
-    const locks = sharedLocks();
-    const tab = createOperations(() => store, () => clock, () => locks);
-    const route = slowRoute();
-    const first = runOnce(tab, "unlock:20449", route.post("/api/unlock", unlockBody));
-    await new Promise((resolve) => setImmediate(resolve));
-    assert.equal(tab.get("unlock:20449")?.sentAt, 1_000);
-    clock += 45_000;
-    await route.answer({ status: 504, body: null });
-    await first;
-    const held = tab.get("unlock:20449");
-    assert.equal(held?.status, "uncertain");
-    assert.equal(held?.sentAt, 1_000, "the 60 seconds at the dock run from here");
-    assert.equal(held?.at, 46_000, "the checks still run from the answer");
-    let seen = 0;
-    assert.deepEqual(await settleHeld(tab, "unlock:20449", async (operation) => { seen = operation.sentAt; return "applied"; }, () => clock), { kind: "done" });
-    assert.equal(seen, 1_000);
-  }
-});
-
-test("an unlock left by a closed tab keeps its send time, and one saved without it never starts a countdown", async () => {
-  let clock = 1_000;
-  const storage = memoryStore();
-  const locks = sharedLocks();
-  await createOperations(() => storage, () => clock, () => locks).begin("unlock:20449");
-  clock += SENDING_LIMIT + 1;
-  const survivor = createOperations(() => storage, () => clock, () => locks);
-  assert.equal(survivor.get("unlock:20449")?.status, "uncertain");
-  assert.equal(survivor.get("unlock:20449")?.sentAt, 1_000);
-  storage.setItem(OPERATIONS_KEY, JSON.stringify({ "unlock:20449": { id: "held", status: "uncertain", at: clock, keep: true, outcome: noAnswer("Le serveur ne répond pas."), meta: { bikeNumber: 20449 } } }));
-  assert.equal(survivor.get("unlock:20449")?.at, clock);
-  assert.equal(survivor.get("unlock:20449")?.sentAt, 0);
-  assert.equal((await settleHeld(survivor, "unlock:20449", async () => "unchanged", () => clock + 3_000))?.kind, "uncertain", "an unknown send time never proves that nothing was recorded");
-});
-
 test("F1: without storage the same tab is still locked in memory", async () => {
   const locks = sharedLocks();
   const tab = createOperations(() => null, Date.now, () => locks);

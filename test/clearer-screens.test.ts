@@ -65,14 +65,12 @@ test("the ongoing trip follows every page and leads to the free stands", () => {
   assert.doesNotMatch(source("components/dashboard.tsx"), /<OngoingBanner/);
 });
 
-test("after an unlock the countdown starts when the request was sent, never at the check", () => {
+test("the countdown follows a clear answer only and starts at the send: a trip found by the check means the bike is already out", () => {
   const bike = source("components/bike-actions.tsx");
-  assert.match(bike, /const until = releaseEnd\(sentAt, tripId\);\n\s+if \(until\) account\?\.released\(\{ place, until \}\);/);
-  assert.match(bike, /sentAt = held\.sentAt;/);
-  assert.match(bike, /if \(settled\?\.kind === "done"\) finished\(action, tripId, sentAt\);/);
-  assert.match(bike, /const pollAt = unlocking\?\.at \?\? 0;/);
+  assert.match(bike, /if \(sentAt === null\) toaster\.confirm\(`Votre trajet avec le vélo \$\{place\.bikeNumber\} a commencé\.`\);\n\s+else account\?\.released\(\{ place, until: new Date\(sentAt \+ RELEASE_SECONDS \* 1_000\)\.toISOString\(\) \}\);/);
+  assert.match(bike, /if \(settled\?\.kind === "done"\) finished\(action, tripId, null\);/);
+  assert.match(bike, /if \(outcome\.ok\) return finished\(action, "ongoing" in outcome \? outcome\.ongoing\?\.\[0\]\?\.id \?\? null : null, sentAt\);/);
   assert.match(bike, /const sentAt = Date\.now\(\);\n\s+const outcome = await runOnce\(/);
-  assert.doesNotMatch(bike, /null : null, Date\.now\(\)\)/);
 });
 
 test("each page has its own title and a link that skips the navigation", () => {

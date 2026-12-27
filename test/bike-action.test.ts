@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, test } from "node:test";
-import { pollUnlock, releaseEnd, sendBikeAction } from "../lib/bike-action.ts";
+import { pollUnlock, sendBikeAction } from "../lib/bike-action.ts";
 import { ACCOUNT_HEADER, ACTION_TIMEOUT, accountDigest } from "../lib/operations.ts";
 import { isUncertain } from "../lib/outcome.ts";
 
@@ -86,14 +86,4 @@ test("the bike sheet polls an uncertain unlock and lets the dock watch follow it
   assert.match(source, /pollUnlock\(/);
   assert.match(source, /isUncertain\(outcome\)\) account\?\.unlocked\(null, place\.bikeNumber\)/);
   assert.match(source, /outcome\.httpStatus === 401\) \{ account\?\.expired\(\); return; \}/, "a 401 signs out with the expired message and keeps the uncertain entry");
-});
-
-test("the countdown ends 60 seconds after the send, and a late confirmation still opens the sheet that says what to do", () => {
-  const sent = Date.parse("2026-10-29T12:00:00Z"), end = "2026-10-29T12:01:00.000Z";
-  assert.equal(releaseEnd(sent, "t-1", sent + 1_000), end);
-  assert.equal(releaseEnd(sent, "t-1", sent + 47_000), end, "a late check never moves the end");
-  assert.equal(releaseEnd(sent, null, sent + 47_000), end, "Vélo’v has not listed the trip yet");
-  assert.equal(releaseEnd(sent, "t-1", sent + 62_000), end, "too late: the sheet opens on « Le délai est dépassé »");
-  assert.equal(releaseEnd(sent, null, sent + 62_000), null, "a trip that is already over needs no instruction");
-  assert.equal(releaseEnd(0, "t-1", sent), null, "an unknown send time proves neither a countdown nor its end");
 });

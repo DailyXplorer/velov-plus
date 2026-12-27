@@ -19,7 +19,7 @@ const ACCOUNT_KEYED = /^(book|unlock|rate):[0-9a-f]{64}:/;
 const unkeyed = (key: string) => ACCOUNT_KEYED.test(key) ? key.replace(/:[0-9a-f]{64}:/, ":") : null;
 
 const operationSchema = z.object({
-  id: z.string().default(""), status: z.enum(["sending", "uncertain"]), at: z.number(), sentAt: z.number().default(0), keep: z.boolean(),
+  id: z.string().default(""), status: z.enum(["sending", "uncertain"]), at: z.number(), keep: z.boolean(),
   outcome: outcomeSchema.nullable(), meta: z.record(z.string(), z.union([z.string(), z.number()]))
 });
 export type Operation = z.infer<typeof operationSchema>;
@@ -101,7 +101,7 @@ export function createOperations(storage: () => Store | null, now: () => number 
   function get(key: string): Operation | null {
     const entry = live(stored(key) ?? legacy(key));
     const id = running.get(key);
-    if (id !== undefined && entry?.status !== "sending") return { id, status: "sending", at: now(), sentAt: now(), keep: false, outcome: null, meta: {} };
+    if (id !== undefined && entry?.status !== "sending") return { id, status: "sending", at: now(), keep: false, outcome: null, meta: {} };
     return entry;
   }
   function busy() {
@@ -128,8 +128,7 @@ export function createOperations(storage: () => Store | null, now: () => number 
       try {
         result = await locked((): "started" | Blocked => {
           if (busy() || get(key)) return "busy";
-          const at = now();
-          try { write(key, { id, status: "sending", at, sentAt: at, keep, outcome: null, meta }, keep); }
+          try { write(key, { id, status: "sending", at: now(), keep, outcome: null, meta }, keep); }
           catch { return "unsaved"; }
           running.set(key, id);
           return "started";
@@ -143,7 +142,7 @@ export function createOperations(storage: () => Store | null, now: () => number 
       const record = () => {
         const entry = stored(key);
         if (entry && entry.id !== id) return;
-        write(key, outcome.ok || !isUncertain(outcome) ? null : { id: id ?? "", status: "uncertain", at: now(), sentAt: entry?.sentAt ?? 0, keep: entry?.keep ?? false, outcome, meta: entry?.meta ?? {} }, false);
+        write(key, outcome.ok || !isUncertain(outcome) ? null : { id: id ?? "", status: "uncertain", at: now(), keep: entry?.keep ?? false, outcome, meta: entry?.meta ?? {} }, false);
       };
       await locked(record).catch(record);
       running.delete(key);
