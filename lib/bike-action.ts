@@ -32,6 +32,10 @@ export function releaseUntil(sentAt: number, tripListed: boolean, now = Date.now
   return until > now || !tripListed ? new Date(until).toISOString() : null;
 }
 
+export function rideMessage(bikeNumber: number, tripId: string | null) {
+  return `Votre trajet avec le vélo ${bikeNumber} ${tripId === null ? "est terminé" : "a commencé"}.`;
+}
+
 export const START_SLACK = 5 * 60_000;
 export const UNLOCK_POLLS = [2, 3, 5, 5, 5, 10, 10, 10, 10, 10];
 const UNLOCK_MARKS = [...UNLOCK_POLLS.map((_, index) => UNLOCK_POLLS.slice(0, index + 1).reduce((sum, wait) => sum + wait, 0) * 1000), HISTORY_LAG];

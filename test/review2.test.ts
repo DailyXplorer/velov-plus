@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, test } from "node:test";
 import { type Locks, createOperations, runOnce, settleHeld, UNSAVED, UNSHARED, blockedMessage } from "../lib/operations.ts";
-import { bookingCheck, unlockCheck } from "../lib/bike-action.ts";
+import { bookingCheck, rideMessage, unlockCheck } from "../lib/bike-action.ts";
 import { accountCall, postBooking, postRelease } from "../lib/cyclocity.ts";
 import { postPromoCode } from "../lib/promo.ts";
 import { postContactMail } from "../lib/contact-mail.ts";
@@ -119,6 +119,16 @@ test("F3: an uncertain unlock stays held until the trips prove it, then the targ
   assert.equal((await settleHeld(recent, "unlock:20449", async () => "unchanged", () => at + HISTORY_LAG - 1))?.kind, "uncertain", "no trip yet, but still inside the dock window");
   assert.deepEqual(await settleHeld(tab, "unlock:20449", async () => "unchanged", () => clock), { kind: "refused", outcome: { ...noAnswer("Le serveur ne répond pas."), message: NOT_APPLIED } });
   assert.equal(tab.get("unlock:20449"), null);
+});
+
+test("a ride that is already over when the check finds it is announced as over", () => {
+  const at = Date.parse("2026-10-29T12:00:00Z");
+  const over = unlockCheck({ ongoing: [], latest: trip("t-2", 20449, "2026-10-29T12:00:05Z") }, 20449, at);
+  assert.equal(over.check, "applied");
+  assert.equal(rideMessage(20449, over.tripId), "Votre trajet avec le vélo 20449 est terminé.");
+  const riding = unlockCheck({ ongoing: [trip("t-1", 20449, "2026-10-29T12:00:05Z")], latest: null }, 20449, at);
+  assert.equal(rideMessage(20449, riding.tripId), "Votre trajet avec le vélo 20449 a commencé.");
+  assert.match(source("components/bike-actions.tsx"), /tripId = found\.tripId;/);
 });
 
 test("F3: an uncertain booking is settled by the bookings list only", () => {

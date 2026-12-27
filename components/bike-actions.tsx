@@ -6,7 +6,7 @@ import { BicycleIcon, ClockIcon, type Icon, LetterCirclePIcon, LockOpenIcon, Tim
 import { BOOKING_MINUTES, BOOKING_POINTS, RELEASE_DISTANCE, RELEASE_SECONDS, type Booking, type Outcome, type Trip, bookingSchema, formatDate } from "@/lib/models";
 import { haversine } from "@/lib/geo";
 import { NOT_APPLIED, UNVERIFIED, isUncertain } from "@/lib/outcome";
-import { bookingCheck, pollUnlock, releaseUntil, sendBikeAction, unlockCheck } from "@/lib/bike-action";
+import { bookingCheck, pollUnlock, releaseUntil, rideMessage, sendBikeAction, unlockCheck } from "@/lib/bike-action";
 import { tripCheckSchema } from "@/lib/trip-end";
 import { ACCOUNT_HEADER, blockedMessage, runOnce, settleHeld } from "@/lib/operations";
 import { sessionGate } from "@/lib/session-gate";
@@ -165,7 +165,7 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
       account?.unlocked(tripId, place.bikeNumber);
       const until = sentAt === null ? null : releaseUntil(sentAt, tripId !== null);
       if (until) account?.released({ place, until });
-      else toaster.confirm(`Votre trajet avec le vélo ${place.bikeNumber} a commencé.`);
+      else toaster.confirm(rideMessage(place.bikeNumber, tripId));
     }
     onDone();
   }

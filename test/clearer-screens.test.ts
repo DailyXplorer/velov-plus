@@ -70,7 +70,7 @@ test("the ongoing trip follows every page and leads to the free stands", () => {
 
 test("the countdown follows a clear answer only and starts at the send: a trip found by the check means the bike is already out", () => {
   const bike = source("components/bike-actions.tsx");
-  assert.match(bike, /const until = sentAt === null \? null : releaseUntil\(sentAt, tripId !== null\);\n\s+if \(until\) account\?\.released\(\{ place, until \}\);\n\s+else toaster\.confirm\(`Votre trajet avec le vélo \$\{place\.bikeNumber\} a commencé\.`\);/);
+  assert.match(bike, /const until = sentAt === null \? null : releaseUntil\(sentAt, tripId !== null\);\n\s+if \(until\) account\?\.released\(\{ place, until \}\);\n\s+else toaster\.confirm\(rideMessage\(place\.bikeNumber, tripId\)\);/);
   assert.match(bike, /if \(settled\?\.kind === "done"\) finished\(action, tripId, null\);/);
   assert.match(bike, /if \(outcome\.ok\) return finished\(action, "ongoing" in outcome \? outcome\.ongoing\?\.\[0\]\?\.id \?\? null : null, sentAt\);/);
   assert.match(bike, /const sentAt = Date\.now\(\);\n\s+const outcome = await runOnce\(/);
