@@ -62,10 +62,10 @@ export function locateMessage(resource: { kind: "loading" | "error" | "ready" },
   return supplied ? null : "Aucune station ouverte ne correspond à ce filtre.";
 }
 
-type Explored = { resource: Resource<{ stations: Station[] }>; filter: StationFilter; favorites: ReadonlySet<number>; covered: boolean };
+type Explored = { resource: Resource<{ stations: Station[] }>; query: string; filter: StationFilter; favorites: ReadonlySet<number>; covered: boolean };
 
-export function answerLocation(here: Point, { resource, filter, favorites, covered }: Explored): { supplied: Station[]; message: string | null } | null {
-  if (covered) return null;
+export function answerLocation(here: Point, asked: string, { resource, query, filter, favorites, covered }: Explored): { supplied: Station[]; message: string | null } | null {
+  if (covered || query !== asked) return null;
   const supplied = nearestSupplied(resource.kind === "ready" ? resource.data.stations : [], here, filter, favorites);
   return { supplied, message: locateMessage(resource, supplied.length) };
 }

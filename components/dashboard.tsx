@@ -256,8 +256,8 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
   if (standsAsked !== answered) { setAnswered(standsAsked); setFilter("stands"); setQuery(""); setSelected(null); setOpened(null); }
   const stations = resource.kind === "ready" ? resource.data.stations : NO_STATIONS;
   const favorites = useMemo(() => new Set(favoriteList), [favoriteList]);
-  const latest = useRef({ resource, filter, favorites });
-  useEffect(() => { latest.current = { resource, filter, favorites }; });
+  const latest = useRef({ resource, query, filter, favorites });
+  useEffect(() => { latest.current = { resource, query, filter, favorites }; });
   const visible = useMemo(() => stations.filter((station) => matchesFilter(station, filter, favorites))
     .sort((left, right) => rank(left, right, favorites) || (position ? distanceTo(left, position) - distanceTo(right, position) : left.name.localeCompare(right.name, "fr"))),
   [stations, filter, position, favorites]);
@@ -277,18 +277,23 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
     setSelected(selectionUnder(next, stations, selected, favorites));
   }
 
+  function openStation(id: string) {
+    setQuery("");
+    setSelected(id);
+  }
+
   function openBikes(station: Station) {
     setSelected(station.id);
     setOpened(station);
   }
 
-  function located(coords: GeolocationCoordinates) {
+  function located(coords: GeolocationCoordinates, asked: string) {
     const here: UserPosition = { lat: coords.latitude, lon: coords.longitude, accuracy: coords.accuracy };
     setPosition(here);
     setLocating(false);
-    const answer = answerLocation(here, { ...latest.current, covered: topModal() !== null });
+    const answer = answerLocation(here, asked, { ...latest.current, covered: topModal() !== null });
     if (!answer) return;
-    setSelected(answer.supplied[0]?.id ?? null);
+    if (answer.supplied.length) openStation(answer.supplied[0].id);
     setFit([here, ...answer.supplied]);
     if (answer.message) toaster.show(answer.message);
   }
@@ -297,7 +302,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
     if (!window.isSecureContext) { toaster.show("La localisation n’est pas disponible sur cette page. Recherchez une station par son nom."); return; }
     if (!("geolocation" in navigator)) { toaster.show("Ce navigateur ne permet pas la localisation. Recherchez une station par son nom."); return; }
     setLocating(true);
-    findPosition(navigator.geolocation).then((result) => located(result.coords),
+    findPosition(navigator.geolocation).then((result) => located(result.coords, query),
       async (error: unknown) => { await reportLocationFailure(error); setLocating(false); });
   }
 
@@ -318,7 +323,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
         {query && resource.kind === "ready" ? (
           <div className="stations-list" role="list" aria-label="Résultats de recherche">
             {listed.map((station) => (
-              <button className={`station-item ${chosen?.id === station.id ? "selected" : ""}`} key={station.id} onClick={() => { setSelected(station.id); setQuery(""); }}>
+              <button className={`station-item ${chosen?.id === station.id ? "selected" : ""}`} key={station.id} onClick={() => openStation(station.id)}>
                 <div className="station-item-title"><strong>{station.name}{favorites.has(station.number) ? <StarIcon className="favorite-mark" size={14} weight="fill" aria-label="Favorite"/> : null}</strong><CaretRightIcon size={16} weight="light"/></div>
                 <StationSupply station={station} distance={position ? formatDistance(distanceTo(station, position)) : null}/>
               </button>
@@ -328,7 +333,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
           </div>
         ) : null}
         <div className="explorer-map">
-          <StationMap stations={pins} selected={chosen?.id ?? null} onSelect={setSelected} onClear={phone ? () => setSelected(null) : undefined} userPosition={position} fit={fit} metric={pinMetric(filter)}/>
+          <StationMap stations={pins} selected={chosen?.id ?? null} onSelect={openStation} onClear={phone ? () => setSelected(null) : undefined} userPosition={position} fit={fit} metric={pinMetric(filter)}/>
           {resource.kind === "error" ? <LoadFailure failure={resource} layout="floating" pending={reloading} onRetry={reload}/> : null}
           {!query && filter !== "all" && resource.kind === "ready" && !visible.length ? (
             <div className="filter-empty" role="status"><span>Aucune station ne correspond à ce filtre.</span><TextButton onClick={() => changeFilter("all")}>Toutes les stations</TextButton></div>
