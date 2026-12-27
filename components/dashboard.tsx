@@ -6,10 +6,11 @@ import { BicycleIcon, CaretRightIcon, DownloadSimpleIcon, EnvelopeSimpleIcon, ty
 import { type Dashboard, type Page, type Resource, type Station, type Trip, formatCount, formatCountSans, formatDate, formatDuration, formatName, formatPrice } from "@/lib/models";
 import { findPosition, formatDistance, haversine, reportLocationFailure, type Point } from "@/lib/geo";
 import { toaster } from "@/lib/toast";
-import { type StationFilter, chosenStation, locateMessage, matchesFilter, nearestSupplied, openedStation, pinMetric, pinnedStations, selectionUnder } from "@/lib/station-filter";
+import { type StationFilter, answerLocation, chosenStation, matchesFilter, openedStation, pinMetric, pinnedStations, selectionUnder } from "@/lib/station-filter";
 import { nameMatches, searchStations } from "@/lib/station-search";
 import { Button, CardTag, CircleArrow, EmptyState, Eyebrow, FavoriteToggle, Ghost, LoadFailure, SectionHeading, SelectField, SelectSkeleton, TextButton } from "./ui";
 import { StationBikes } from "./station-bikes";
+import { topModal } from "./toast";
 import { TripSheet } from "./trip-sheet";
 import type { UserPosition } from "./station-map";
 import { AutoRenewal, AutoSpendSetting, ContactSupport, FavoriteButton, InviteFriend, ProfileCoordinates, Receipts } from "./account-actions";
@@ -254,9 +255,9 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
   const [answered, setAnswered] = useState(standsAsked);
   if (standsAsked !== answered) { setAnswered(standsAsked); setFilter("stands"); setQuery(""); setSelected(null); setOpened(null); }
   const stations = resource.kind === "ready" ? resource.data.stations : NO_STATIONS;
-  const latest = useRef(resource);
-  useEffect(() => { latest.current = resource; }, [resource]);
   const favorites = useMemo(() => new Set(favoriteList), [favoriteList]);
+  const latest = useRef({ resource, filter, favorites });
+  useEffect(() => { latest.current = { resource, filter, favorites }; });
   const visible = useMemo(() => stations.filter((station) => matchesFilter(station, filter, favorites))
     .sort((left, right) => rank(left, right, favorites) || (position ? distanceTo(left, position) - distanceTo(right, position) : left.name.localeCompare(right.name, "fr"))),
   [stations, filter, position, favorites]);
@@ -283,14 +284,13 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
 
   function located(coords: GeolocationCoordinates) {
     const here: UserPosition = { lat: coords.latitude, lon: coords.longitude, accuracy: coords.accuracy };
-    const current = latest.current;
-    const supplied = nearestSupplied(current.kind === "ready" ? current.data.stations : NO_STATIONS, here, filter, favorites);
     setPosition(here);
-    setSelected(supplied[0]?.id ?? null);
-    setFit([here, ...supplied]);
-    const message = locateMessage(current, supplied.length);
-    if (message) toaster.show(message);
     setLocating(false);
+    const answer = answerLocation(here, { ...latest.current, covered: topModal() !== null });
+    if (!answer) return;
+    setSelected(answer.supplied[0]?.id ?? null);
+    setFit([here, ...answer.supplied]);
+    if (answer.message) toaster.show(answer.message);
   }
 
   function locate() {

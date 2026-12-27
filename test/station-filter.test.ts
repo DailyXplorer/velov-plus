@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Station } from "../lib/models.ts";
-import { chosenStation, locateMessage, nearestSupplied, openedStation, pinCount, pinLabel, pinMetric, pinnedStations, selectionUnder } from "../lib/station-filter.ts";
+import { answerLocation, chosenStation, locateMessage, nearestSupplied, openedStation, pinCount, pinLabel, pinMetric, pinnedStations, selectionUnder } from "../lib/station-filter.ts";
 import { readFileSync } from "node:fs";
 
 const here = { lat: 45.7566, lon: 4.8318 };
@@ -37,7 +37,6 @@ test("« Autour de moi » before the stations arrive says they are loading or un
   assert.equal(locateMessage({ kind: "error" }, 0), "Les stations sont momentanément indisponibles.");
   assert.equal(locateMessage({ kind: "ready" }, 0), "Aucune station ouverte ne correspond à ce filtre.");
   assert.equal(locateMessage({ kind: "ready" }, 2), null);
-  assert.match(readFileSync("components/dashboard.tsx", "utf8"), /const message = locateMessage\(current, supplied\.length\);/);
 });
 
 test("a pin shows the number its filter is about, and says so", () => {
@@ -91,4 +90,16 @@ test("the bikes shown stay those of the station that was opened, whatever become
   assert.equal(page.match(/\{bikesAt \? <StationBikes key=\{bikesAt\.id\} station=\{bikesAt\} onClose=\{\(\) => setOpened\(null\)\}\/> : null\}/g)?.length, 2);
   assert.match(page, /const bikesAt = openedStation\(stations, opened\);/);
   assert.equal(page.match(/onClick=\{\(\) => openBikes\(chosen\)\}>Voir les vélos/g)?.length, 2);
+});
+
+test("a location that arrives under an open window changes neither the station nor the map, and says nothing", () => {
+  const stations = [station(1, 50, { mechanical: 2 }), station(2, 300, { mechanical: 1 })];
+  const now = { resource: { kind: "ready", data: { stations } } as const, filter: "all" as const, favorites: new Set<number>(), covered: false };
+  assert.deepEqual(answerLocation(here, now), { supplied: stations, message: null });
+  assert.equal(answerLocation(here, { ...now, covered: true }), null);
+  assert.equal(answerLocation(here, { ...now, resource: { kind: "loading" }, covered: true }), null);
+  assert.deepEqual(answerLocation(here, { ...now, resource: { kind: "loading" } }), { supplied: [], message: "Les stations sont en cours de chargement. Réessayez dans un instant." });
+  const page = readFileSync("components/dashboard.tsx", "utf8");
+  assert.match(page, /setPosition\(here\);\n\s*setLocating\(false\);\n\s*const answer = answerLocation\(here, \{ \.\.\.latest\.current, covered: topModal\(\) !== null \}\);\n\s*if \(!answer\) return;/);
+  assert.match(page, /latest\.current = \{ resource, filter, favorites \};/, "the filter and favourites of now, not those of the tap");
 });

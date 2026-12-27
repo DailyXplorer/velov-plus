@@ -1,5 +1,5 @@
 import { haversine, type Point } from "./geo.ts";
-import type { Station } from "./models.ts";
+import type { Resource, Station } from "./models.ts";
 
 export type StationFilter = "all" | "favorites" | "available" | "electrical" | "stands";
 export type PinMetric = "bikes" | "electrical" | "stands";
@@ -60,4 +60,12 @@ export function locateMessage(resource: { kind: "loading" | "error" | "ready" },
   if (resource.kind === "loading") return "Les stations sont en cours de chargement. Réessayez dans un instant.";
   if (resource.kind === "error") return "Les stations sont momentanément indisponibles.";
   return supplied ? null : "Aucune station ouverte ne correspond à ce filtre.";
+}
+
+type Explored = { resource: Resource<{ stations: Station[] }>; filter: StationFilter; favorites: ReadonlySet<number>; covered: boolean };
+
+export function answerLocation(here: Point, { resource, filter, favorites, covered }: Explored): { supplied: Station[]; message: string | null } | null {
+  if (covered) return null;
+  const supplied = nearestSupplied(resource.kind === "ready" ? resource.data.stations : [], here, filter, favorites);
+  return { supplied, message: locateMessage(resource, supplied.length) };
 }
