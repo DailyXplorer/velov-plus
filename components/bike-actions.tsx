@@ -198,7 +198,7 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
     setChecking(true);
     setNotice(null);
     const settled = await settleHeld(operations, key, async (held) => {
-      sentAt = held.at;
+      sentAt = held.sentAt;
       const bikeNumber = Number(held.meta.bikeNumber ?? place.bikeNumber);
       if (action === "book") return bookingCheck(await accountJson("/api/bookings", z.array(bookingSchema), "", sender), bikeNumber);
       const found = unlockCheck(await accountJson("/api/trips/current", tripCheckSchema, "", sender), bikeNumber, held.at);
