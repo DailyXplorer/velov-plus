@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, mock, test } from "node:test";
+import { releaseUntil } from "../lib/bike-action.ts";
 import { assessBikes } from "../lib/bike-score.ts";
 import { bikeSchema, stationTitle } from "../lib/models.ts";
 import { STALE_AFTER, isStale } from "../lib/refresh-gate.ts";
@@ -69,10 +70,20 @@ test("the ongoing trip follows every page and leads to the free stands", () => {
 
 test("the countdown follows a clear answer only and starts at the send: a trip found by the check means the bike is already out", () => {
   const bike = source("components/bike-actions.tsx");
-  assert.match(bike, /const until = sentAt === null \? 0 : sentAt \+ RELEASE_SECONDS \* 1_000;\n\s+if \(until > Date\.now\(\)\) account\?\.released\(\{ place, until: new Date\(until\)\.toISOString\(\) \}\);\n\s+else toaster\.confirm\(`Votre trajet avec le vélo \$\{place\.bikeNumber\} a commencé\.`\);/);
+  assert.match(bike, /const until = sentAt === null \? null : releaseUntil\(sentAt, tripId !== null\);\n\s+if \(until\) account\?\.released\(\{ place, until \}\);\n\s+else toaster\.confirm\(`Votre trajet avec le vélo \$\{place\.bikeNumber\} a commencé\.`\);/);
   assert.match(bike, /if \(settled\?\.kind === "done"\) finished\(action, tripId, null\);/);
   assert.match(bike, /if \(outcome\.ok\) return finished\(action, "ongoing" in outcome \? outcome\.ongoing\?\.\[0\]\?\.id \?\? null : null, sentAt\);/);
   assert.match(bike, /const sentAt = Date\.now\(\);\n\s+const outcome = await runOnce\(/);
+});
+
+test("a clear answer read after the 60 seconds says that the delay has passed, unless Vélo’v lists the trip", () => {
+  const sent = Date.parse("2026-10-29T12:00:00Z");
+  const end = "2026-10-29T12:01:00.000Z";
+  assert.equal(releaseUntil(sent, false, sent + 12_000), end);
+  assert.equal(releaseUntil(sent, true, sent + 59_000), end, "a trip listed in time still has the bike to take out");
+  assert.equal(releaseUntil(sent, false, sent + 61_000), end, "nothing proves that the bike left the dock");
+  assert.equal(releaseUntil(sent, true, sent + 60_000), null, "the bike has left the dock");
+  assert.match(source("components/bike-actions.tsx"), /left \? "Le vélo est déverrouillé" : "Le délai est dépassé"/);
 });
 
 test("each page has its own title and a link that skips the navigation", () => {
