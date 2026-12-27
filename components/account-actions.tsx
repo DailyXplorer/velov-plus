@@ -41,7 +41,7 @@ type Step = { kind: "confirm" } | { kind: "failed"; outcome: Outcome } | { kind:
 function ConfirmDialog({ title, children, operationKey, meta, run, check, onDone, onClose }: { title: string; children?: ReactNode; operationKey: string | null; meta: Operation["meta"]; run: () => Promise<Outcome>; check: (held: Operation) => Promise<Check>; onDone: () => void; onClose: () => void }) {
   const titleId = useId();
   const operation = useOperation(operationKey);
-  const sendingHere = useSending();
+  const sendingHere = useSending(operationKey);
   const [step, setStep] = useState<Step>({ kind: "confirm" });
   const [checking, setChecking] = useState(false);
   const sending = operation?.status === "sending";
