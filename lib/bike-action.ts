@@ -1,4 +1,4 @@
-import { type Booking, type Outcome, bookResultSchema, unlockResultSchema } from "./models.ts";
+import { RELEASE_SECONDS, type Booking, type Outcome, bookResultSchema, unlockResultSchema } from "./models.ts";
 import { type Check, HISTORY_LAG, networkFailure, routeFailure } from "./outcome.ts";
 import type { TripCheck } from "./trip-end.ts";
 import { ACCOUNT_HEADER, accountDigest } from "./operations.ts";
@@ -56,6 +56,11 @@ export function unlockCheck(trips: TripCheck, bikeNumber: number, at: number): {
   const latest = trips.latest;
   if (!trips.ongoing.length && latest?.bikeNumber === bikeNumber && latest.startedAt && Date.parse(latest.startedAt) >= at - START_SLACK) return { check: "applied", tripId: null };
   return { check: "unchanged", tripId: null };
+}
+
+export function releaseEnd(sentAt: number, tripId: string | null, now = Date.now()): string | null {
+  const until = sentAt + RELEASE_SECONDS * 1_000;
+  return until > now || (sentAt > 0 && tripId !== null) ? new Date(until).toISOString() : null;
 }
 
 export function bookingCheck(bookings: Booking[] | null, bikeNumber: number): Check {

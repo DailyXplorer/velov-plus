@@ -67,8 +67,10 @@ test("the ongoing trip follows every page and leads to the free stands", () => {
 
 test("after an unlock the countdown starts when the request was sent, never at the check", () => {
   const bike = source("components/bike-actions.tsx");
-  assert.match(bike, /const until = sentAt \+ RELEASE_SECONDS \* 1_000;\n\s+if \(until > Date\.now\(\)\) account\?\.released/);
+  assert.match(bike, /const until = releaseEnd\(sentAt, tripId\);\n\s+if \(until\) account\?\.released\(\{ place, until \}\);/);
   assert.match(bike, /sentAt = held\.sentAt;/);
+  assert.match(bike, /if \(settled\?\.kind === "done"\) finished\(action, tripId, sentAt\);/);
+  assert.match(bike, /const pollAt = unlocking\?\.at \?\? 0;/);
   assert.match(bike, /const sentAt = Date\.now\(\);\n\s+const outcome = await runOnce\(/);
   assert.doesNotMatch(bike, /null : null, Date\.now\(\)\)/);
 });

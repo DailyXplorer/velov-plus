@@ -163,6 +163,7 @@ test("an unlock left by a closed tab keeps its send time, and one saved without 
   storage.setItem(OPERATIONS_KEY, JSON.stringify({ "unlock:20449": { id: "held", status: "uncertain", at: clock, keep: true, outcome: noAnswer("Le serveur ne répond pas."), meta: { bikeNumber: 20449 } } }));
   assert.equal(survivor.get("unlock:20449")?.at, clock);
   assert.equal(survivor.get("unlock:20449")?.sentAt, 0);
+  assert.equal((await settleHeld(survivor, "unlock:20449", async () => "unchanged", () => clock + 3_000))?.kind, "uncertain", "an unknown send time never proves that nothing was recorded");
 });
 
 test("F1: without storage the same tab is still locked in memory", async () => {
