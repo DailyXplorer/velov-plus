@@ -160,6 +160,7 @@ export default function StationMap({ stations, selected, onSelect, onClear, user
     const instance = map.current;
     const station = current.current.find((station) => station.id === selected);
     if (!station || !instance) return;
+    if (element.current?.clientWidth) instance.invalidateSize();
     const size = instance.getSize();
     const middle = L.point(size.x / 2, size.y / 2);
     const box = element.current?.getBoundingClientRect();

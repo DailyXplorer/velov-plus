@@ -86,6 +86,17 @@ test("a clear answer read after the 60 seconds says that the delay has passed, u
   assert.match(source("components/bike-actions.tsx"), /left \? "Le vélo est déverrouillé" : "Le délai est dépassé"/);
 });
 
+test("a refused unlock from the booking banner leads to the station of the booking, where the other bikes are", () => {
+  const companion = source("components/companion.tsx");
+  assert.match(source("components/bike-actions.tsx"), /initial="unlock" dialog onDone=\{onClose\} onOther=\{onOther\}\/>/);
+  assert.match(companion, /<UnlockModal booking=\{unlocking\} onClose=\{\(\) => setUnlocking\(null\)\} onOther=\{\(\) => findBike\(unlocking\.stationNumber\)\}\/>/);
+  assert.match(companion, /function findBike\(stationNumber: number\) \{\n\s+setUnlocking\(null\);\n\s+setStationWanted\(stationNumber\);\n\s+navigate\("stations"\);/);
+  assert.equal(companion.match(/stationWanted=\{page === "stations" \? stationWanted : null\} onStationShown=\{stationShown\}/g)?.length, 2, "with or without the account");
+  assert.match(companion, /if \(pageFromHash\(\) !== "stations"\) setStationWanted\(null\);/, "a request that waits for the stations ends when the page is left");
+  assert.match(source("components/dashboard.tsx"), /if \(stationWanted === null \|\| !stations\.length\) return;\n\s+setFilter\("all"\);\n\s+setQuery\(""\);\n\s+setSelected\(stations\.find\(\(station\) => station\.number === stationWanted\)\?\.id \?\? null\);\n\s+onStationShown\?\.\(\);/);
+  assert.match(source("components/station-map.tsx"), /if \(element\.current\?\.clientWidth\) instance\.invalidateSize\(\);\n\s+const size = instance\.getSize\(\);/, "a map that was hidden until now centres the station with its new size");
+});
+
 test("each page has its own title and a link that skips the navigation", () => {
   const companion = source("components/companion.tsx");
   assert.match(companion, /<title>\{page \? `\$\{label\} \| Vélo’v\+` : "Vélo’v\+"\}<\/title>/);

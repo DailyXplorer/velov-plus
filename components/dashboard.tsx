@@ -242,7 +242,7 @@ function StationSupply({ station, distance }: { station: Station; distance: stri
   );
 }
 
-export function StationsPage({ resource, reload, reloading, favorites: favoriteList, account, onFavorite, standsAsked = 0 }: { resource: Resource<StationData>; standsAsked?: number } & Reload & Favorites) {
+export function StationsPage({ resource, reload, reloading, favorites: favoriteList, account, onFavorite, standsAsked = 0, stationWanted = null, onStationShown }: { resource: Resource<StationData>; standsAsked?: number; stationWanted?: number | null; onStationShown?: () => void } & Reload & Favorites) {
   const phone = useIsPhone();
   const [query, setQuery] = useState("");
   const [allFound, setAllFound] = useState(false);
@@ -271,6 +271,14 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
   const bikesAt = openedStation(stations, opened);
   const chosenDistance = chosen && position ? formatDistance(distanceTo(chosen, position)) : null;
   const directions = chosen ? directionsTo(chosen) : "";
+
+  useEffect(() => {
+    if (stationWanted === null || !stations.length) return;
+    setFilter("all");
+    setQuery("");
+    setSelected(stations.find((station) => station.number === stationWanted)?.id ?? null);
+    onStationShown?.();
+  }, [stationWanted, stations, onStationShown]);
 
   function changeFilter(next: StationFilter) {
     setFilter(next);

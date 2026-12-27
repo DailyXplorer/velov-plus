@@ -248,7 +248,7 @@ export function BookingBanner({ booking, onUnlock }: { booking: Booking; onUnloc
   );
 }
 
-export function UnlockModal({ booking, onClose }: { booking: Booking; onClose: () => void }) {
+export function UnlockModal({ booking, onClose, onOther }: { booking: Booking; onClose: () => void; onOther: () => void }) {
   const place = placeOf(booking);
   const sending = useSending();
   if (!place) return null;
@@ -258,7 +258,7 @@ export function UnlockModal({ booking, onClose }: { booking: Booking; onClose: (
         <h2 id="booking-unlock-title">Vélo {place.bikeNumber}</h2>
         <button className="icon-button" aria-label="Fermer" disabled={sending} onClick={onClose}><XIcon size={20} weight="light"/></button>
       </div>
-      <BikeActions place={place} booking={booking} initial="unlock" dialog onDone={onClose}/>
+      <BikeActions place={place} booking={booking} initial="unlock" dialog onDone={onClose} onOther={onOther}/>
     </Modal>
   );
 }
