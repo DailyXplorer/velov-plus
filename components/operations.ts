@@ -22,7 +22,7 @@ export function useSending(key?: string | null) {
 export function useHeldBack(held: boolean) {
   useEffect(() => {
     if (!held) return;
-    const hold = () => window.history.pushState(window.history.state, "", window.location.href);
+    const hold = () => { if (!window.history.state?.held) window.history.pushState({ ...window.history.state, held: true }, "", window.location.href); };
     hold();
     window.addEventListener("popstate", hold);
     return () => window.removeEventListener("popstate", hold);

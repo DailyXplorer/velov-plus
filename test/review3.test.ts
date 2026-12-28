@@ -244,7 +244,7 @@ test("the logout dialog cannot be closed while logging out, so a later error sta
 test("browser back is held while an action sends, and leaving a page closes its open dialog", () => {
   const companion = source("components/companion.tsx");
   assert.match(companion, /useHeldBack\(useSending\(\)\);/);
-  assert.match(source("components/operations.ts"), /if \(!held\) return;\n    const hold = \(\) => window\.history\.pushState\(window\.history\.state, "", window\.location\.href\);\n    hold\(\);\n    window\.addEventListener\("popstate", hold\);\n    return \(\) => window\.removeEventListener\("popstate", hold\);\n  \}, \[held\]\);/);
+  assert.match(source("components/operations.ts"), /if \(!held\) return;\n    const hold = \(\) => \{ if \(!window\.history\.state\?\.held\) window\.history\.pushState\(\{ \.\.\.window\.history\.state, held: true \}, "", window\.location\.href\); \};\n    hold\(\);\n    window\.addEventListener\("popstate", hold\);\n    return \(\) => window\.removeEventListener\("popstate", hold\);\n  \}, \[held\]\);/);
   assert.match(source("components/account-actions.tsx"), /const heldByPage = useSending\(\);\n\s+useHeldBack\(busy && !heldByPage\);/, "a question about a star holds it too, while it sends and while it checks");
   const modal = source("components/ui.tsx");
   assert.match(modal, /window\.addEventListener\("hashchange", leave\);/);
