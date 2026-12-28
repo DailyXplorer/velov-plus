@@ -48,7 +48,7 @@ export function ViaAction({ stations, account, tripId }: { stations: Station[]; 
     const outcome = await runOnce(operations, operationKey, async () => {
       const startedAt = Date.now();
       try {
-        const response = await fetch("/api/account/via", { method: "POST", headers: { "Content-Type": "application/json", [ACCOUNT_HEADER]: digest }, body: JSON.stringify({ stationNumber: station.number }), signal: AbortSignal.timeout(40_000) });
+        const response = await fetch("/api/account/via", { method: "POST", headers: { "Content-Type": "application/json", [ACCOUNT_HEADER]: digest }, body: JSON.stringify({ stationNumber: station.number, tripId }), signal: AbortSignal.timeout(40_000) });
         const body: unknown = await response.json().catch(() => null);
         const parsed = outcomeSchema.safeParse(body);
         return parsed.success ? parsed.data : routeFailure(response.status, body, "La réponse de Vélo’v n’a pas pu être lue. Les 15 minutes ont peut-\u2060être été ajoutées.");

@@ -10,10 +10,10 @@ const MAYBE: Record<BikeAction, string> = {
 };
 
 export type BikeAction = "book" | "unlock";
-type Target = { stationNumber: number; standNumber: number; bikeNumber: number; account?: string | null };
+type Target = { stationNumber: number; standNumber: number; bikeNumber: number; account?: string | null; second?: boolean };
 
 export async function sendBikeAction(action: BikeAction, target: Target, send: typeof fetch = fetch, now: () => number = Date.now): Promise<Outcome & { ongoing?: Trip[] | null }> {
-  const body = action === "book" ? { stationNumber: target.stationNumber, bikeNumber: target.bikeNumber } : { stationNumber: target.stationNumber, standNumber: target.standNumber, bikeNumber: target.bikeNumber };
+  const body = action === "book" ? { stationNumber: target.stationNumber, bikeNumber: target.bikeNumber } : { stationNumber: target.stationNumber, standNumber: target.standNumber, bikeNumber: target.bikeNumber, ...(target.second ? { second: true } : {}) };
   const startedAt = now();
   try {
     const headers: Record<string, string> = { "Content-Type": "application/json" };

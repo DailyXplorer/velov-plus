@@ -116,7 +116,7 @@ test("the unlock instruction is given before confirming, since the sheet closes 
 
 test("F1: unlock and booking go through the shared operation store, and the drawers cannot close while sending", () => {
   const bike = source("components/bike-actions.tsx");
-  assert.match(bike, /await runOnce\(operations, key, \(\) => sendBikeAction\(action, \{ \.\.\.place, account: account\?\.email \?\? null \}\), \{\n\s+keep: true, meta: \{ stationNumber: place\.stationNumber, standNumber: place\.standNumber, bikeNumber: place\.bikeNumber, sentAt \},/);
+  assert.match(bike, /await runOnce\(operations, key, \(\) => sendBikeAction\(action, \{ \.\.\.place, account: account\?\.email \?\? null, second: invited \}\), \{\n\s+keep: true, meta: \{ stationNumber: place\.stationNumber, standNumber: place\.standNumber, bikeNumber: place\.bikeNumber, sentAt \},/);
   assert.match(bike, /useOperation\(keyOf\("unlock"\)\)/);
   assert.match(bike, /useOperation\(keyOf\("book"\)\)/);
   assert.doesNotMatch(bike, /inFlight/);
@@ -131,7 +131,7 @@ test("F1: unlock and booking go through the shared operation store, and the draw
   assert.match(source("components/operations.ts"), /addEventListener\("storage"/);
 });
 
-test("F2: the invite state lives in the store, Obtenir un code keeps it, and a retry needs a complete history first", () => {
+test("F2: the invite state lives in the store, Obtenir une invitation keeps it, and a retry needs a complete history first", () => {
   const invite = source("components/invite-friend.tsx");
   assert.match(invite, /runOnce\(operations, operationKey, [\s\S]*?\{ keep: true, meta: \{ cost, balance: balance \?\? -1, sentAt: Date\.now\(\) \} \}\)/);
   assert.match(invite, /function open\(\) \{\n\s+if \(!operation\) setOutcome\(null\);/);
@@ -147,13 +147,13 @@ test("F2: the invite state lives in the store, Obtenir un code keeps it, and a r
 
 test("a code received by another page or tab is shown before anything can be paid again", () => {
   const invite = source("components/invite-friend.tsx");
-  assert.match(invite, /async \(\): Promise<PromoResult> => \{\n\s+const received = receivedElsewhere\(storageKey\);\n\s+if \(received\) return received;\n[\s\S]*?await fetch\("\/api\/account\/promocode"/);
+  assert.match(invite, /async \(\): Promise<PromoResult> => \{\n\s+const received = receivedElsewhere\(storageKey\);\n\s+if \(received\) return received;\n\s+const answer = await sendPromoCode\(digest, cost\);/);
   assert.match(invite, /if \(!idle \|\| !storageKey\) return;\n\s+const received = receivedElsewhere\(storageKey\);[\s\S]*?\}, \[idle, storageKey\]\);/);
-  assert.equal(invite.match(/fetch\("\/api\/account\/promocode"/g)?.length, 1);
+  assert.equal(invite.match(/sendPromoCode\(/g)?.length, 1);
 });
 
 test("confirmation titles keep a non-breaking space before the question mark", () => {
-  assert.match(source("components/invite-friend.tsx"), /<h2 id=\{titleId\}>\{shown\?\.ok \? "Votre code" : "Obtenir un code\u00a0\?"\}<\/h2>/);
+  assert.match(source("components/invite-friend.tsx"), /<h2 id=\{titleId\}>\{shown\?\.ok \? "Votre invitation" : "Obtenir une invitation\u00a0\?"\}<\/h2>/);
   assert.match(source("components/invite-friend.tsx"), /\{shown\?\.ok \? null : <p>\{costText\} points sont débités/);
   assert.match(source("components/contact-support.tsx"), /<h2 id=\{titleId\}>Envoyer au service client\u00a0\?<\/h2>/);
 });

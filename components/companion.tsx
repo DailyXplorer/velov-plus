@@ -111,7 +111,6 @@ export function Companion({ start }: { start: StartMode }) {
   const email = state.kind === "ready" ? state.data.profile.email : null;
   const emailKey = useAccountKey(email ?? "");
   useEffect(() => { shownAccount.current = email ? emailKey : null; }, [email, emailKey]);
-  const account = useMemo(() => ({ email, bookings, changed: () => { forgetStats(); void loadBookings(); }, unlocked: (tripId: string | null, bikeNumber: number, sentAt?: number) => watch.current?.follow(tripId, bikeNumber, sentAt), released: setReleased, expired: expire }), [email, bookings, loadBookings, expire]);
 
   const [dashboard] = useState(() => createRevisionLoader<Dashboard>(async () => {
     const stamp = session.current.stamp();
@@ -132,6 +131,8 @@ export function Companion({ start }: { start: StartMode }) {
     }
   }, (data) => setState({ kind: "ready", data: { ...data, ongoing: data.ongoing?.filter((trip) => !dockedTrips.current.has(trip.id)) ?? null } })));
   const loadDashboard = dashboard.request;
+  const riding = state.kind === "ready" && Boolean(state.data.ongoing?.length);
+  const account = useMemo(() => ({ email, bookings, riding, spent: () => { forgetStats(); void loadDashboard(); }, changed: () => { forgetStats(); void loadBookings(); }, unlocked: (tripId: string | null, bikeNumber: number, sentAt?: number) => watch.current?.follow(tripId, bikeNumber, sentAt), released: setReleased, expired: expire }), [email, bookings, riding, loadDashboard, loadBookings, expire]);
 
   const patchData = useCallback((change: (data: Dashboard) => Dashboard) => {
     dashboard.bump();
@@ -177,8 +178,7 @@ export function Companion({ start }: { start: StartMode }) {
   useEffect(() => {
     if (state.kind === "signedOut") { watch.current?.stop(); return; }
     if (state.kind !== "ready") return;
-    const trip = state.data.ongoing?.find((item) => !dockedTrips.current.has(item.id));
-    if (trip) watch.current?.follow(trip.id);
+    for (const trip of state.data.ongoing ?? []) if (!dockedTrips.current.has(trip.id)) watch.current?.follow(trip.id);
     if (greeted.current) return;
     const greeting = greetingOf(state.data, browserStorage());
     greeted.current = greeting.done;
@@ -273,7 +273,7 @@ export function Companion({ start }: { start: StartMode }) {
   const label = page ? navigation.find((item) => item.id === page)?.label : "\u00a0";
   const stationData = stations.kind === "ready" ? stations.data : null;
   const freshAt = page === "stations" || state.kind === "error" ? stationData?.updatedAt : data?.updatedAt;
-  const trip = data?.ongoing?.[0];
+  const trips = data?.ongoing ?? [];
   const PageSkeleton = page ? skeletons[page] : () => null;
 
   return (
@@ -312,11 +312,11 @@ export function Companion({ start }: { start: StartMode }) {
             </div>
           </header>
           <main id="main-content" className="main-content" tabIndex={-1}>
-            {trip && data ? (
-              <OngoingBanner trip={trip} onFindStand={() => { setStationWanted(null); setStandsAsked((asked) => asked + 1); navigate("stations"); }}>
+            {data && trips.map((trip) => (
+              <OngoingBanner key={trip.id} trip={trip} several={trips.length > 1} onFindStand={() => { setStationWanted(null); setStandsAsked((asked) => asked + 1); navigate("stations"); }}>
                 <ViaAction stations={stationData?.stations ?? []} account={data.profile.email} tripId={trip.id}/>
               </OngoingBanner>
-            ) : null}
+            ))}
             {bookings.map((booking) => <BookingBanner key={booking.id} booking={booking} onUnlock={() => setUnlocking(booking)}/>)}
             {state.kind === "loading" ? <div className="page-slot"><PageSkeleton/></div> :state.kind === "error" ? (
               page && mapPages.has(page) ? (

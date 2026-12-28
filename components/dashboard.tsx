@@ -528,8 +528,8 @@ export function PointsSkeleton() {
       </div>
       <div className="setting-row skeleton" aria-hidden="true"><div><span className="metric-label">Utilisation automatique</span><strong className="setting-value">Activée</strong><small className="setting-help">Vos points paient les minutes au-delà du temps gratuit.</small></div><span className="switch"/></div>
       <div className="soon-row invite-row skeleton" aria-hidden="true">
-        <div><span className="metric-label">Inviter un ami</span><p>Échangez vos points contre un code à offrir à un ami.</p></div>
-        <span className="button button-secondary"><span className="button-content"><TicketIcon size={17} weight="light"/>Obtenir un code</span></span>
+        <div><span className="metric-label">Inviter un ami</span><p>Échangez vos points contre un second vélo pendant votre trajet.</p></div>
+        <span className="button button-secondary"><span className="button-content"><TicketIcon size={17} weight="light"/>Obtenir une invitation</span></span>
       </div>
       <section className="earn-section">
         <SectionHeading title="Gagner des points"/>
