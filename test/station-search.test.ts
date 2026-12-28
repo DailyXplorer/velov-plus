@@ -12,7 +12,10 @@ const stations = [
   station(5001, "Saint-Jean", "Place Saint-Jean"),
   station(1002, "Hôtel de Ville", "Place de la Comédie"),
   station(4002, "Croix-Rousse", "Boulevard de la Croix-Rousse"),
-  station(7003, "Jean Macé", "Avenue Jean Jaurès")
+  station(7003, "Jean Macé", "Avenue Jean Jaurès"),
+  station(3012, "Sacré-Cœur", "Rue Baraban"),
+  station(7040, "Stade de Gerland", "Avenue Tony Garnier"),
+  station(5030, "St Irénée", "Montée du Gourguillon")
 ];
 const found = (query: string) => searchStations(stations, query).map((item) => item.number);
 
@@ -21,6 +24,18 @@ test("hyphens, accents, case and word order never hide a station", () => {
   assert.deepEqual(found("Villette part"), [3001]);
   assert.deepEqual(found("hotel de ville"), [1002]);
   assert.deepEqual(found("CROIX ROUSSE"), [4002]);
+});
+
+test("a ligature typed or written as two letters names the same station", () => {
+  for (const query of ["sacré cœur", "sacre coeur", "Sacré-Cœur"]) assert.deepEqual(found(query), [3012], query);
+});
+
+test("« St » finds « Saint » as well as the words it starts", () => {
+  assert.deepEqual(found("st"), [5001, 7040, 5030]);
+  assert.deepEqual(found("sta"), [7040]);
+  assert.deepEqual(found("stade"), [7040]);
+  assert.deepEqual(found("st irenee"), [5030]);
+  assert.deepEqual(found("saint irenee"), [5030]);
 });
 
 test("« St » finds « Saint », and a word being typed already matches", () => {
