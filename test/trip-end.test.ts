@@ -205,6 +205,38 @@ test("a failed or unreadable check keeps watching; the watch gives up after 3 ho
   assert.ok(sent <= WATCH_CAP / WATCH_INTERVAL, String(sent));
 });
 
+test("a bike docked more than 3 hours after the last check is seen as soon as the page comes back", async () => {
+  const h = harness();
+  h.watch.follow("ride");
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(riding("ride"));
+  await h.setVisible(false);
+  await h.advance(WATCH_CAP + 30 * 60_000);
+  await h.setVisible(true);
+  assert.equal(h.inFlight, 1);
+  await h.answer(riding("ride"));
+  assert.equal(h.watch.active, true, "three more hours from the return");
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(over("ride"));
+  assert.deepEqual(h.docked.map((item) => item.tripId), ["ride"]);
+});
+
+test("a watch that rested after 3 hours on screen starts again when the page comes back or the account is read again", async () => {
+  for (const wake of [async (h: ReturnType<typeof harness>) => { await h.setVisible(false); await h.setVisible(true); }, async (h: ReturnType<typeof harness>) => { h.watch.follow("ride"); await h.advance(WATCH_INTERVAL); }]) {
+    const h = harness();
+    h.watch.follow("ride");
+    while (h.watch.active) { await h.advance(WATCH_INTERVAL); if (h.inFlight) await h.answer(riding("ride")); }
+    const sent = h.checks;
+    await h.advance(10 * WATCH_INTERVAL);
+    assert.equal(h.checks, sent, "nothing is sent while it rests");
+    await wake(h);
+    assert.equal(h.checks, sent + 1);
+    await h.answer(over("ride"));
+    assert.deepEqual(h.docked.map((item) => item.tripId), ["ride"]);
+    assert.equal(h.watch.active, false);
+  }
+});
+
 test("after an unlock, the watch waits for the trip to show up, then for it to end", async () => {
   const h = harness();
   h.watch.follow(null);
