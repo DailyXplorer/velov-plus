@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server.js";
-import { refresh, SessionRevoked, verifyAccess, VelovError, type Tokens } from "./auth-protocol.ts";
+import { refresh, verifyAccess, VelovError, type Tokens } from "./auth-protocol.ts";
 import { ACCOUNT_HEADER, accountDigest } from "./operations.ts";
 
 export const COOKIE = { access: "vv_access", refresh: "vv_refresh", identity: "vv_identity", device: "vv_device" };
@@ -93,7 +93,5 @@ export async function beforeSend<T>(read: () => Promise<T>): Promise<T> {
 export function errorResponse(error: unknown, session: Session | null = null) {
   const known = error instanceof VelovError;
   const status = known ? error.code === "expired" ? 401 : error.code === "origin" ? 403 : error.code === "credentials" ? 401 : error.code === "device" ? 409 : error.code === "unsent" ? 424 : 503 : 503;
-  const response = jsonResponse({ error: known ? error.message : UNAVAILABLE, code: known ? error.code === "unsent" ? "local.unavailable" : error.code : "unavailable" }, session ?? (error instanceof RenewedError ? error.renewal : null), status);
-  if (error instanceof SessionRevoked) clearSessionCookies(response);
-  return response;
+  return jsonResponse({ error: known ? error.message : UNAVAILABLE, code: known ? error.code === "unsent" ? "local.unavailable" : error.code : "unavailable" }, session ?? (error instanceof RenewedError ? error.renewal : null), status);
 }

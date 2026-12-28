@@ -23,14 +23,13 @@ test("an error after a refresh still hands the renewed tokens to the browser", (
   }
 });
 
-test("a Cyclocity 401 keeps the session cookies; only a refused refresh token clears them", () => {
+test("no refusal clears the session cookies: another request may have renewed them, and the browser forgets them once the session is over", () => {
   const downstream = errorResponse(new VelovError("expired", "Votre session doit être renouvelée."));
   assert.equal(downstream.status, 401);
   assert.equal(downstream.cookies.get("vv_refresh"), undefined);
   const revoked = errorResponse(new SessionRevoked());
   assert.equal(revoked.status, 401);
-  for (const name of ["vv_access", "vv_refresh", "vv_identity"]) assert.deepEqual([revoked.cookies.get(name)?.value, revoked.cookies.get(name)?.maxAge], ["", 0], name);
-  assert.equal(revoked.cookies.get("vv_device"), undefined);
+  assert.deepEqual(revoked.cookies.getAll(), []);
 });
 
 test("a refresh token without its own expiry makes browser-session cookies, not deleted ones", () => {
