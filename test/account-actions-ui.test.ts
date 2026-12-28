@@ -107,7 +107,7 @@ test("a successful rating shows nothing: the trip-ended sheet closes and the det
 
 test("the unlock instruction is given before confirming, since the sheet closes on success", () => {
   const bike = source("components/bike-actions.tsx");
-  assert.match(bike, /Vous aurez ensuite \{RELEASE_SECONDS\}\s?secondes pour appuyer sur le bouton de la borne et retirer le vélo/);
+  assert.match(bike, /Vous aurez ensuite \{RELEASE_SECONDS\}\s?secondes pour appuyer sur le bouton de la borne \{place\.standNumber\} et retirer le vélo/);
   assert.match(bike, /<p className=\"bike-action-place\">\{place\.stationName\} · Borne \{place\.standNumber\}<\/p>/);
   assert.match(bike, /`Déverrouiller le vélo \$\{place\.bikeNumber\}\s\?`/);
   assert.match(bike, /onDone\(\);/);
@@ -220,6 +220,13 @@ test("coordinates Vélo’v kept differently are shown in the form once the wind
   assert.match(actions, /setDiffers\(state === "different" && asking !== null && sameProfileChange\(held\.meta, asking\.meta\)\);/);
   assert.match(actions, /if \(differs && sent && !held\) setForm\(\(current\) => current && \{ draft: dropSent\(rebaseDraft\(current\.draft, current\.from, profile\), sent, profile\), from: profile \}\);/);
   assert.match(actions, /<ConfirmDialog title="Enregistrer les modifications\s\?" onClose=\{closed\}/);
+});
+
+test("a booking confirmed by a later check gives no duration, and a bike page names the page it leads back to", () => {
+  assert.match(source("components/bike-actions.tsx"), /vous est réservé\$\{sentAt === null \? "" : ` pendant \$\{BOOKING_MINUTES\}\\u00a0minutes`\} à la borne/);
+  assert.match(source("components/station-bikes.tsx"), /aria-label=\{backLabel\} autoFocus/);
+  assert.match(source("components/stats.tsx"), /<BikeDrawer number=\{bike\} backLabel="Retour aux statistiques"/);
+  assert.match(source("components/trip-sheet.tsx"), /<BikeDrawer number=\{trip\.bikeNumber\} backLabel="Retour au trajet"/);
 });
 
 test("« Vérifier » that proves nothing says so instead of leaving the window unchanged", () => {

@@ -187,7 +187,7 @@ export function TripSheet({ trip, onClose }: { trip: Trip; onClose: () => void }
           </details>
         ) : null}
       </Modal>
-      {bikeOpen && trip.bikeNumber != null ? <BikeDrawer number={trip.bikeNumber} onClose={() => setBikeOpen(false)}/> : null}
+      {bikeOpen && trip.bikeNumber != null ? <BikeDrawer number={trip.bikeNumber} backLabel="Retour au trajet" onClose={() => setBikeOpen(false)}/> : null}
     </>
   );
 }

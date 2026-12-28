@@ -426,7 +426,7 @@ function Records({ data }: { data: PeriodStats }) {
       <div><dt>Série</dt><dd>{streakDays ? plural(streakDays, "jour", figure) : "—"}</dd></div>
       <div><dt>Vélo favori</dt><dd>{bike ? <button className="stat-bike" onClick={() => setBikeOpen(true)} aria-label={`N° ${bike}, voir la fiche du vélo`}>N° {bike}<CaretRightIcon size={16} weight="light" aria-hidden="true"/></button> : "—"}</dd></div>
     </dl>
-    {bikeOpen && bike ? <BikeDrawer number={bike} onClose={() => setBikeOpen(false)}/> : null}
+    {bikeOpen && bike ? <BikeDrawer number={bike} backLabel="Retour aux statistiques" onClose={() => setBikeOpen(false)}/> : null}
     </>
   );
 }

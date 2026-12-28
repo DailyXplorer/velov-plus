@@ -91,7 +91,7 @@ function Confirm({ action, place, failure, uncertain, onCancel, onClose, onConfi
   if (failure && uncertain) return (
     <>
       <p className="bike-action-question">{action === "book" ? "Vérifiez votre réservation" : "Vérifiez le déverrouillage"}</p>
-      <p className="bike-action-note bike-action-warning" role="alert">{failure.message ?? "Vélo’v n’a pas répondu."}{action === "unlock" ? ` Regardez si le vélo est libéré à la borne ${place.standNumber} avant de recommencer.` : null}</p>
+      <p className="bike-action-note bike-action-warning" role="alert">{failure.message ?? "Vélo’v ne répond pas."}{action === "unlock" ? ` Regardez si le vélo est libéré à la borne ${place.standNumber} avant de recommencer.` : null}</p>
       {children ?? <p className="bike-action-note">La vérification peut prendre jusqu’à 2 minutes.</p>}
       <div className="bike-action-buttons"><Button variant="ghost" onClick={onClose}>Fermer</Button><Button pending={checking} onClick={onVerify}>Vérifier</Button></div>
     </>
@@ -112,7 +112,7 @@ function Confirm({ action, place, failure, uncertain, onCancel, onClose, onConfi
     <>
       <p className="bike-action-question">{action === "book" ? "Réserver ce vélo ?" : `Déverrouiller le vélo ${place.bikeNumber} ?`}</p>
       {action === "book" ? <p className="bike-action-note">Vous gardez ce vélo pendant {BOOKING_MINUTES} minutes en échange de {BOOKING_POINTS} points.</p>
-        : <><p className="bike-action-place">{place.stationName} · Borne {place.standNumber}</p><p className="bike-action-note bike-action-warning">Vous aurez ensuite {RELEASE_SECONDS} secondes pour appuyer sur le bouton de la borne et retirer le vélo.</p></>}
+        : <><p className="bike-action-place">{place.stationName} · Borne {place.standNumber}</p><p className="bike-action-note bike-action-warning">Vous aurez ensuite {RELEASE_SECONDS} secondes pour appuyer sur le bouton de la borne {place.standNumber} et retirer le vélo.</p></>}
       {far ? <p className="bike-action-far" role="alert"><WarningIcon size={16} weight="bold" aria-hidden="true"/>Vous semblez être à plus de {RELEASE_DISTANCE} m de la station. Si quelqu’un d’autre prend le vélo, le trajet vous sera facturé.</p> : null}
       {children}
       <div className="bike-action-buttons">
@@ -160,7 +160,7 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
 
   function finished(action: Action, { left, tripId }: Ride, sentAt: number | null) {
     account?.changed();
-    if (action === "book") toaster.confirm(`Le vélo ${place.bikeNumber} vous est réservé pendant ${BOOKING_MINUTES}\u00a0minutes à la borne ${place.standNumber}.`);
+    if (action === "book") toaster.confirm(`Le vélo ${place.bikeNumber} vous est réservé${sentAt === null ? "" : ` pendant ${BOOKING_MINUTES}\u00a0minutes`} à la borne ${place.standNumber}.`);
     else {
       account?.unlocked(tripId, place.bikeNumber, sentAt ?? undefined);
       const until = sentAt === null ? null : releaseUntil(sentAt, left);

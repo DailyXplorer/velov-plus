@@ -269,7 +269,7 @@ export function StationBikes({ station, onClose }: { station: Station; onClose: 
   );
 }
 
-export function BikeDrawer({ number, onClose }: { number: number; onClose: () => void }) {
+export function BikeDrawer({ number, backLabel, onClose }: { number: number; backLabel: string; onClose: () => void }) {
   const [bike, setBike] = useState<Resource<Bike>>({ kind: "loading" });
   const own = useOwnBikes();
 
@@ -290,7 +290,7 @@ export function BikeDrawer({ number, onClose }: { number: number; onClose: () =>
   return (
     <Modal titleId="bike-drawer-title" onClose={onClose} className="bikes-drawer">
       <div className="bikes-header">
-        <button className="icon-button" onClick={onClose} aria-label="Retour au trajet" autoFocus><ArrowLeftIcon size={20} weight="light"/></button>
+        <button className="icon-button" onClick={onClose} aria-label={backLabel} autoFocus><ArrowLeftIcon size={20} weight="light"/></button>
         <h2 id="bike-drawer-title" className="bikes-title"><span className="sr-only">Vélo </span><span className="bike-sheet-number">{number}</span>{item && !own.has(number) ? <VerdictMark verdict={item.verdict}/> : null}</h2>
       </div>
       {bike.kind === "loading" ? (
