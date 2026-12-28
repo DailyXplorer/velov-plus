@@ -12,7 +12,7 @@ import { ACCOUNT_HEADER, type Operation, blockedMessage, runOnce, settleHeld } f
 import { sessionGate } from "@/lib/session-gate";
 import { autoSpendCheck, favoriteCheck, profileMeta, storedProfileCheck } from "@/lib/checks";
 import { readDashboard } from "./get-json";
-import { operations, useAccountKey, useOperation, useSending } from "./operations";
+import { operations, useAccountKey, useHeldBack, useOperation, useSending } from "./operations";
 import { topModal } from "./toast";
 import { Button, FavoriteToggle, Modal, SelectField } from "./ui";
 
@@ -49,6 +49,8 @@ function ConfirmDialog({ title, children, operationKey, meta, run, check, onDone
   const uncertain = operation?.status === "uncertain" ? operation.outcome ?? failure(0, "network", UNVERIFIED) : null;
   const shown = uncertain ?? (step.kind === "failed" ? step.outcome : null);
   const busy = sending && sendingHere || checking;
+  const heldByPage = useSending();
+  useHeldBack(busy && !heldByPage);
 
   async function verify() {
     if (!operationKey || checking) return;
