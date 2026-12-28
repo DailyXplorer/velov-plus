@@ -141,14 +141,14 @@ export function createDockWatch({ check, docked, started, visible, now = Date.no
   }
 
   return {
-    follow(tripId: string | null, bikeNumber: number | null = null) {
+    follow(tripId: string | null, bikeNumber: number | null = null, sentAt = now()) {
       const startedAt = watch.kind === "idle" ? now() : watch.startedAt;
       const fresh = bikeNumber !== null && !(watch.kind === "riding" && watch.tripId === tripId);
       if (tripId) {
         watch = { kind: "riding", tripId, startedAt };
         if (fresh) started?.(tripId);
       } else if (watch.kind !== "riding") {
-        const since = watch.kind === "unlocked" && watch.bikeNumber === bikeNumber ? watch.since : now();
+        const since = watch.kind === "unlocked" && watch.bikeNumber === bikeNumber ? watch.since : sentAt;
         watch = { kind: "unlocked", since, asked: now(), startedAt, bikeNumber };
       }
       if (timer === null && !inFlight) schedule();

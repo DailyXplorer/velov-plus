@@ -17,7 +17,7 @@ import { Button, Modal } from "./ui";
 
 export type Place = { stationNumber: number; stationName: string; standNumber: number; bikeNumber: number; lat: number | null; lon: number | null };
 export type Release = { place: Place; until: string };
-export const BookingsContext = createContext<{ bookings: Booking[]; changed: () => void; unlocked: (tripId: string | null, bikeNumber: number) => void; released: (release: Release) => void; expired: () => void; email: string | null } | null>(null);
+export const BookingsContext = createContext<{ bookings: Booking[]; changed: () => void; unlocked: (tripId: string | null, bikeNumber: number, sentAt?: number) => void; released: (release: Release) => void; expired: () => void; email: string | null } | null>(null);
 export const SignInContext = createContext<(() => void) | null>(null);
 
 type Action = "book" | "unlock";
@@ -162,7 +162,7 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
     account?.changed();
     if (action === "book") toaster.confirm(`Le vélo ${place.bikeNumber} vous est réservé pendant ${BOOKING_MINUTES}\u00a0minutes à la borne ${place.standNumber}.`);
     else {
-      account?.unlocked(tripId, place.bikeNumber);
+      account?.unlocked(tripId, place.bikeNumber, sentAt ?? undefined);
       const until = sentAt === null ? null : releaseUntil(sentAt, left);
       if (until) account?.released({ place, until });
       else toaster.confirm(rideMessage(place.bikeNumber, tripId));
@@ -189,7 +189,7 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
     setFailure(outcome);
     setStep({ kind: "confirm", action });
     if (action === "book" && isUncertain(outcome)) account?.changed();
-    if (action === "unlock" && isUncertain(outcome)) account?.unlocked(null, place.bikeNumber);
+    if (action === "unlock" && isUncertain(outcome)) account?.unlocked(null, place.bikeNumber, sentAt);
   }
 
   async function verify(action: Action, asked = true): Promise<boolean> {

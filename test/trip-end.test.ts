@@ -323,6 +323,16 @@ test("a ride found over by a late check still counts from the first unlock", asy
   assert.deepEqual(h.docked, [{ tripId: "ridden", latest: ridden }]);
 });
 
+test("an answer read long after the unlock still finds the ride made meanwhile", async () => {
+  const h = harness();
+  await h.advance(15 * 60_000);
+  h.watch.follow(null, 20449, now);
+  await h.advance(WATCH_INTERVAL);
+  const ridden = trip("ridden", "2026-10-29T12:08:00Z", { startedAt: "2026-10-29T12:01:00Z", bikeNumber: 20449 });
+  await h.answer(none(ridden));
+  assert.deepEqual(h.docked, [{ tripId: "ridden", latest: ridden }]);
+});
+
 test("stopping drops the answer of a check already sent, even once a new ride is followed", async () => {
   const h = harness();
   h.watch.follow("ride");

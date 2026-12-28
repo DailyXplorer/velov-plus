@@ -110,7 +110,7 @@ export function Companion({ start }: { start: StartMode }) {
   const email = state.kind === "ready" ? state.data.profile.email : null;
   const emailKey = useAccountKey(email ?? "");
   useEffect(() => { shownAccount.current = email ? emailKey : null; }, [email, emailKey]);
-  const account = useMemo(() => ({ email, bookings, changed: () => { forgetStats(); void loadBookings(); }, unlocked: (tripId: string | null, bikeNumber: number) => watch.current?.follow(tripId, bikeNumber), released: setReleased, expired: expire }), [email, bookings, loadBookings, expire]);
+  const account = useMemo(() => ({ email, bookings, changed: () => { forgetStats(); void loadBookings(); }, unlocked: (tripId: string | null, bikeNumber: number, sentAt?: number) => watch.current?.follow(tripId, bikeNumber, sentAt), released: setReleased, expired: expire }), [email, bookings, loadBookings, expire]);
 
   const [dashboard] = useState(() => createRevisionLoader<Dashboard>(async () => {
     const stamp = session.current.stamp();
