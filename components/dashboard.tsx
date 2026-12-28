@@ -274,11 +274,11 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
   const chosenDistance = chosen && position ? formatDistance(distanceTo(chosen, position)) : null;
   const directions = chosen ? directionsTo(chosen) : "";
 
+  useEffect(() => { if (stationWanted !== null) openings.current += 1; }, [stationWanted]);
   useEffect(() => {
     if (stationWanted === null || !stations.length) return;
     setFilter("all");
     setQuery("");
-    openings.current += 1;
     setSelected(stations.find((station) => station.number === stationWanted)?.id ?? null);
     setRecentred((count) => count + 1);
     onWantedDone?.();
@@ -301,7 +301,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
   }
 
   function openBikes(station: Station) {
-    choose(station.id);
+    setSelected(station.id);
     setOpened(station);
   }
 
@@ -361,7 +361,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
             {query ? null : chosen && phone ? (
               <section className="station-sheet" aria-label={chosen.name}>
                 <div className="station-sheet-heading">
-                  <StationTitle station={chosen} favorite={favorites.has(chosen.number)} account={account} onPress={() => choose(chosen.id)} onFavorite={onFavorite}/>
+                  <StationTitle station={chosen} favorite={favorites.has(chosen.number)} account={account} onPress={() => setSelected(chosen.id)} onFavorite={onFavorite}/>
                   {!chosen.open ? <span className="closed-station">Fermée</span> : null}
                   <button className="icon-button" aria-label="Fermer" onClick={() => setSelected(null)}><XIcon size={18} weight="light"/></button>
                 </div>
@@ -376,7 +376,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
               </section>
             ) : chosen ? (
               <div className="selected-station-panel">
-                <div className="station-card-heading"><StationTitle station={chosen} favorite={favorites.has(chosen.number)} account={account} onPress={() => choose(chosen.id)} onFavorite={onFavorite}/>{!chosen.open ? <span className="closed-station">Fermée</span> : null}</div>
+                <div className="station-card-heading"><StationTitle station={chosen} favorite={favorites.has(chosen.number)} account={account} onPress={() => setSelected(chosen.id)} onFavorite={onFavorite}/>{!chosen.open ? <span className="closed-station">Fermée</span> : null}</div>
                 {chosenDistance ? <p className="station-distance">{chosenDistance}</p> : null}
                 <StationNumbers station={chosen}/>
                 <Button onClick={() => openBikes(chosen)}>Voir les vélos</Button>

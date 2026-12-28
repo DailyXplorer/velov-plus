@@ -90,7 +90,7 @@ test("the bikes shown stay those of the station that was opened, whatever become
   assert.equal(page.match(/\{bikesAt \? <StationBikes key=\{bikesAt\.id\} station=\{bikesAt\} onClose=\{\(\) => setOpened\(null\)\}\/> : null\}/g)?.length, 2);
   assert.match(page, /const bikesAt = openedStation\(stations, opened\);/);
   assert.equal(page.match(/onClick=\{\(\) => openBikes\(chosen\)\}>Voir les vélos/g)?.length, 2);
-  assert.equal(page.match(/<StationTitle [^\n]*onPress=\{\(\) => choose\(chosen\.id\)\}/g)?.length, 2, "a star pressed on the station shown by default keeps it too");
+  assert.equal(page.match(/<StationTitle [^\n]*onPress=\{\(\) => setSelected\(chosen\.id\)\}/g)?.length, 2, "a star pressed on the station shown by default keeps it too");
   assert.match(readFileSync("components/account-actions.tsx", "utf8"), /onClick=\{\(\) => \{ onPress\(\); void toggle\(\); \}\}/);
 });
 
@@ -115,7 +115,8 @@ test("a location never replaces a station opened after « Autour de moi »", () 
   assert.deepEqual(answerLocation(here, { query: "", openings: 3 }, { ...now, openings: 5 }), nearest, "so does a card opened and closed since");
   const page = readFileSync("components/dashboard.tsx", "utf8");
   assert.match(page, /function choose\(id: string\) \{\n\s*openings\.current \+= 1;\n\s*setSelected\(id\);/, "counted even when it is the station already shown");
-  assert.equal(page.slice(page.indexOf("function StationsPage")).match(/setSelected\((?!null)/g)?.length, 3, "chosen, wanted by a booking, or kept by a filter: nothing else opens a station");
+  assert.match(page, /useEffect\(\(\) => \{ if \(stationWanted !== null\) openings\.current \+= 1; \}, \[stationWanted\]\);/, "a station asked for counts from the moment it is asked, even if it shows up later");
+  assert.equal(page.match(/openings\.current \+= 1/g)?.length, 2, "its star or its bikes do not open a station: « Autour de moi » still answers");
 });
 
 test("« Autour de moi » during a search shows the nearest station, unless something else was typed meanwhile", () => {
