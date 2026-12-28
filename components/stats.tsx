@@ -6,6 +6,7 @@ import { CardTag, EmptyState, Ghost, LoadFailure, SelectField, SelectSkeleton } 
 import { BikeDrawer } from "./station-bikes";
 import { accountJson, loadError } from "./get-json";
 import { type LoadError, capitalize, formatCountSans, formatDate, formatPrice } from "@/lib/models";
+import { ACCOUNT_HEADER, accountDigest } from "@/lib/operations";
 import { type Period, type PeriodStats, type Stats, createStatsCache, statsSchema } from "@/lib/stats";
 
 const unavailable = "Vos statistiques sont momentanément indisponibles.";
@@ -42,7 +43,7 @@ export function StatsPage({ account }: { account: string }) {
     const at = cache.revision();
     setState({ kind: "loading" });
     try {
-      const stats = await accountJson("/api/stats", statsSchema, unavailable);
+      const stats = await accountJson("/api/stats", statsSchema, unavailable, { [ACCOUNT_HEADER]: await accountDigest(account) });
       if (at !== cache.revision()) return;
       if (stats.complete) cache.set(account, stats); else cache.clear();
       setState({ kind: "ready", stats });

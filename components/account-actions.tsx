@@ -8,7 +8,7 @@ import { type Draft, changesOf, countries, countryName, draftOf } from "@/lib/pr
 import { type Check, UNCERTAIN, UNVERIFIED, isUncertain, networkFailure, technicalLine } from "@/lib/outcome";
 import { journal } from "@/lib/journal";
 import { favoriteSaved, favoriteUnsure, toaster } from "@/lib/toast";
-import { ACCOUNT_HEADER, type Operation, blockedMessage, runOnce, settleHeld } from "@/lib/operations";
+import { ACCOUNT_HEADER, type Operation, accountDigest, blockedMessage, runOnce, settleHeld } from "@/lib/operations";
 import { sessionGate } from "@/lib/session-gate";
 import { autoSpendCheck, favoriteCheck, profileMeta, storedProfileCheck } from "@/lib/checks";
 import { readDashboard } from "./get-json";
@@ -175,7 +175,7 @@ function periodLabel({ start, end }: Receipt) {
   return start ? `Depuis le ${date(start)}` : end ? `Jusqu’au ${date(end)}` : "Les dates ne sont pas connues";
 }
 
-function ReceiptRow({ receipt }: { receipt: Receipt }) {
+function ReceiptRow({ receipt, account }: { receipt: Receipt; account: string }) {
   const [pending, setPending] = useState(false);
 
   function failed(outcome: Outcome) {
@@ -190,7 +190,7 @@ function ReceiptRow({ receipt }: { receipt: Receipt }) {
       let response: Response;
       const startedAt = Date.now();
       try {
-        response = await fetch("/api/account/receipts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ subscriptionId: receipt.subscriptionId, periodId: receipt.periodId }), signal: AbortSignal.timeout(40_000) });
+        response = await fetch("/api/account/receipts", { method: "POST", headers: { "Content-Type": "application/json", [ACCOUNT_HEADER]: await accountDigest(account) }, body: JSON.stringify({ subscriptionId: receipt.subscriptionId, periodId: receipt.periodId }), signal: AbortSignal.timeout(40_000) });
       } catch (error) {
         failed(networkFailure("Le serveur ne répond pas. Réessayez dans un instant.", error, startedAt));
         return;
@@ -221,12 +221,12 @@ function ReceiptRow({ receipt }: { receipt: Receipt }) {
   );
 }
 
-export function Receipts({ receipts }: { receipts: Receipt[] | null }) {
+export function Receipts({ receipts, account }: { receipts: Receipt[] | null; account: string }) {
   if (!receipts?.length) return null;
   return (
     <div className="receipts">
       <h3 className="metric-label">Reçus</h3>
-      <ul>{receipts.map((receipt) => <ReceiptRow key={receipt.periodId} receipt={receipt}/>)}</ul>
+      <ul>{receipts.map((receipt) => <ReceiptRow key={receipt.periodId} receipt={receipt} account={account}/>)}</ul>
     </div>
   );
 }

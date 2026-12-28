@@ -426,7 +426,7 @@ export function AccountPage({ data, onSaved }: { data: Dashboard; onSaved: () =>
           <p className="subscription-name">{data.subscription === "unavailable" ? MISSING : subscription?.title ?? "Aucun abonnement"}</p>
           {subscription && (subscription.validUntil || !subscription.active) ? <p className="subscription-validity">{subscription.validUntil ? `Jusqu’au ${formatDate(subscription.validUntil, { day: "numeric", month: "long", year: "numeric" })}` : "Inactif"}</p> : null}
           {subscription?.type === "LT" ? <AutoRenewal key={`${subscription.id}:${data.updatedAt}`} subscriptionId={subscription.id} account={data.profile.email} value={subscription.autoRenewal} allowed={subscription.autoRenewalAllowed} onSaved={onSaved}/> : null}
-          <Receipts receipts={data.receipts}/>
+          <Receipts receipts={data.receipts} account={data.profile.email}/>
           <a className="text-link" href={PLANS} target="_blank" rel="noreferrer">Gérer sur Vélo’v</a>
         </section>
         <section className="account-section">
