@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { type Outcome, type RateBody, type Trip, canRate, outcomeSchema, tripSchema } from "./models.ts";
-import { networkFailure, routeFailure } from "./outcome.ts";
+import { HISTORY_LAG, networkFailure, routeFailure } from "./outcome.ts";
 import { START_SLACK } from "./bike-action.ts";
 import { ACCOUNT_HEADER } from "./operations.ts";
 
@@ -66,7 +66,7 @@ export const tripCheckSchema = z.object({ ongoing: z.array(tripSchema).nullable(
 export type TripCheck = z.infer<typeof tripCheckSchema>;
 
 export function sameTrips(left: Trip[] | null, right: Trip[]): boolean {
-  return left !== null && left.length === right.length && left.every((trip, index) => trip.id === right[index].id);
+  return left !== null && left.length === right.length && right.every((trip) => left.some((known) => known.id === trip.id));
 }
 
 export const WATCH_INTERVAL = 20_000;
@@ -84,18 +84,15 @@ export type DockWatchDeps = {
   setTimer?: (run: () => void, ms: number) => Timer;
   clearTimer?: (timer: Timer) => void;
 };
-type Unlock = { bikeNumber: number | null; since: number; asked: number; before: ReadonlySet<string> };
+type Unlock = { bikeNumber: number | null; since: number; asked: number };
 
-function startedBy(unlock: Unlock, trip: Trip): boolean {
-  return !unlock.before.has(trip.id) && (unlock.bikeNumber === null || trip.bikeNumber === null || trip.bikeNumber === unlock.bikeNumber);
-}
 function endedSince(unlock: Unlock, trip: Trip): boolean {
-  return !unlock.before.has(trip.id) && unlock.bikeNumber !== null && trip.bikeNumber === unlock.bikeNumber && trip.startedAt !== null && Date.parse(trip.startedAt) >= unlock.since - START_SLACK;
+  return unlock.bikeNumber !== null && trip.bikeNumber === unlock.bikeNumber && trip.startedAt !== null && Date.parse(trip.startedAt) >= unlock.since - START_SLACK;
 }
 
 export function createDockWatch({ check, docked, listed, visible, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }: DockWatchDeps) {
   const announced = new Set<string>();
-  let rides: ReadonlySet<string> = new Set();
+  let rides: ReadonlyMap<string, number | null> = new Map();
   let unlock: Unlock | null = null;
   let startedAt = 0;
   let timer: Timer | null = null;
@@ -110,7 +107,7 @@ export function createDockWatch({ check, docked, listed, visible, now = Date.now
     timer = null;
   }
   function stop() {
-    rides = new Set();
+    rides = new Map();
     unlock = null;
     generation += 1;
     interval = WATCH_INTERVAL;
@@ -141,14 +138,16 @@ export function createDockWatch({ check, docked, listed, visible, now = Date.now
     interval = ongoing ? WATCH_INTERVAL : Math.min(interval * 2, WATCH_BACKOFF_CAP);
     if (!ongoing) return schedule();
     const latest = answer?.latest ?? null;
-    const ended = new Set([...rides].filter((id) => !ongoing.some((trip) => trip.id === id)));
-    rides = new Set(ongoing.map((trip) => trip.id).filter((id) => !announced.has(id)));
-    if (unlock) {
-      const asked = unlock;
-      if (ongoing.some((trip) => rides.has(trip.id) && startedBy(asked, trip))) unlock = null;
-      else if (latest && !announced.has(latest.id) && endedSince(asked, latest)) { ended.add(latest.id); unlock = null; }
-      else if (now() - asked.asked >= UNLOCK_GRACE) unlock = null;
+    const ended = new Set<string>();
+    const seen = new Map<string, number | null>(ongoing.filter((trip) => !announced.has(trip.id)).map((trip) => [trip.id, null]));
+    for (const [id, missing] of rides) {
+      if (seen.has(id)) continue;
+      const since = missing ?? now();
+      if (latest?.id === id || now() - since >= HISTORY_LAG) ended.add(id); else seen.set(id, since);
     }
+    rides = seen;
+    if (unlock && latest && !seen.has(latest.id) && !announced.has(latest.id) && endedSince(unlock, latest)) ended.add(latest.id);
+    if (unlock && now() - unlock.asked >= UNLOCK_GRACE) unlock = null;
     if (active()) schedule(); else stop();
     listed?.(ongoing);
     for (const id of ended) { announced.add(id); docked(id, latest); }
@@ -156,16 +155,15 @@ export function createDockWatch({ check, docked, listed, visible, now = Date.now
 
   return {
     follow(tripId: string | null, bikeNumber: number | null = null, sentAt = now()) {
-      if (tripId !== null && (rides.has(tripId) || announced.has(tripId))) {
+      const fresh = tripId !== null && !rides.has(tripId) && !announced.has(tripId);
+      const unlocked = tripId === null || bikeNumber !== null;
+      if (!fresh && !unlocked) {
         if (timer === null && !inFlight) schedule();
         return;
       }
-      if (tripId === null || !active()) startedAt = now();
-      if (tripId !== null) rides = new Set([...rides, tripId]);
-      else {
-        const again = unlock?.bikeNumber === bikeNumber ? unlock : null;
-        unlock = { bikeNumber, since: again?.since ?? sentAt, asked: now(), before: again?.before ?? rides };
-      }
+      if (unlocked || !active()) startedAt = now();
+      if (fresh) rides = new Map(rides).set(tripId, null);
+      if (unlocked) unlock = { bikeNumber, since: unlock?.bikeNumber === bikeNumber ? unlock.since : sentAt, asked: now() };
       generation += 1;
       interval = WATCH_INTERVAL;
       schedule(tripId !== null && bikeNumber !== null ? 0 : interval);
