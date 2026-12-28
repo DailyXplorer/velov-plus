@@ -259,6 +259,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
   const favorites = useMemo(() => new Set(favoriteList), [favoriteList]);
   const latest = useRef({ resource, query, selected, filter, favorites });
   useEffect(() => { latest.current = { resource, query, selected, filter, favorites }; });
+  const openings = useRef(0);
   const visible = useMemo(() => stations.filter((station) => matchesFilter(station, filter, favorites))
     .sort((left, right) => rank(left, right, favorites) || (position ? distanceTo(left, position) - distanceTo(right, position) : left.name.localeCompare(right.name, "fr"))),
   [stations, filter, position, favorites]);
@@ -277,6 +278,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
     if (stationWanted === null || !stations.length) return;
     setFilter("all");
     setQuery("");
+    openings.current += 1;
     setSelected(stations.find((station) => station.number === stationWanted)?.id ?? null);
     setRecentred((count) => count + 1);
     onStationShown?.();
@@ -287,21 +289,26 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
     setSelected(selectionUnder(next, stations, selected, favorites));
   }
 
-  function openStation(id: string) {
-    setQuery("");
+  function choose(id: string) {
+    openings.current += 1;
     setSelected(id);
   }
 
+  function openStation(id: string) {
+    setQuery("");
+    choose(id);
+  }
+
   function openBikes(station: Station) {
-    setSelected(station.id);
+    choose(station.id);
     setOpened(station);
   }
 
-  function located(coords: GeolocationCoordinates, asked: { query: string; station: string | null }) {
+  function located(coords: GeolocationCoordinates, asked: { query: string; openings: number }) {
     const here: UserPosition = { lat: coords.latitude, lon: coords.longitude, accuracy: coords.accuracy };
     setPosition(here);
     setLocating(false);
-    const answer = answerLocation(here, asked, { ...latest.current, covered: topModal() !== null });
+    const answer = answerLocation(here, asked, { ...latest.current, openings: openings.current, covered: topModal() !== null });
     if (!answer) return;
     if (answer.supplied.length) openStation(answer.supplied[0].id);
     setFit([here, ...answer.supplied]);
@@ -312,7 +319,8 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
     if (!window.isSecureContext) { toaster.show("La localisation n’est pas disponible sur cette page. Recherchez une station par son nom."); return; }
     if (!("geolocation" in navigator)) { toaster.show("Ce navigateur ne permet pas la localisation. Recherchez une station par son nom."); return; }
     setLocating(true);
-    findPosition(navigator.geolocation).then((result) => located(result.coords, { query, station: chosen?.id ?? null }),
+    const asked = { query, openings: openings.current };
+    findPosition(navigator.geolocation).then((result) => located(result.coords, asked),
       async (error: unknown) => { await reportLocationFailure(error); setLocating(false); });
   }
 
@@ -352,7 +360,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
             {query ? null : chosen && phone ? (
               <section className="station-sheet" aria-label={chosen.name}>
                 <div className="station-sheet-heading">
-                  <StationTitle station={chosen} favorite={favorites.has(chosen.number)} account={account} onPress={() => setSelected(chosen.id)} onFavorite={onFavorite}/>
+                  <StationTitle station={chosen} favorite={favorites.has(chosen.number)} account={account} onPress={() => choose(chosen.id)} onFavorite={onFavorite}/>
                   {!chosen.open ? <span className="closed-station">Fermée</span> : null}
                   <button className="icon-button" aria-label="Fermer" onClick={() => setSelected(null)}><XIcon size={18} weight="light"/></button>
                 </div>
@@ -367,7 +375,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
               </section>
             ) : chosen ? (
               <div className="selected-station-panel">
-                <div className="station-card-heading"><StationTitle station={chosen} favorite={favorites.has(chosen.number)} account={account} onPress={() => setSelected(chosen.id)} onFavorite={onFavorite}/>{!chosen.open ? <span className="closed-station">Fermée</span> : null}</div>
+                <div className="station-card-heading"><StationTitle station={chosen} favorite={favorites.has(chosen.number)} account={account} onPress={() => choose(chosen.id)} onFavorite={onFavorite}/>{!chosen.open ? <span className="closed-station">Fermée</span> : null}</div>
                 {chosenDistance ? <p className="station-distance">{chosenDistance}</p> : null}
                 <StationNumbers station={chosen}/>
                 <Button onClick={() => openBikes(chosen)}>Voir les vélos</Button>
