@@ -121,6 +121,17 @@ test("F3: an uncertain unlock stays held until the trips prove it, then the targ
   assert.equal(tab.get("unlock:20449"), null);
 });
 
+test("an unlock whose failure is read long after the ride is checked from the moment it was sent", async () => {
+  const sentAt = Date.parse("2026-10-29T12:00:00Z");
+  let clock = sentAt;
+  const storage = memoryStore();
+  const tab = createOperations(() => storage, () => clock, () => sharedLocks());
+  await runOnce(tab, "unlock:20449", async () => { clock += 21 * 60_000; return noAnswer("Le serveur ne répond pas."); }, { meta: { bikeNumber: 20449, sentAt } });
+  const ride = { ongoing: [], latest: trip("t-1", 20449, "2026-10-29T12:00:08Z") };
+  assert.equal(unlockCheck(ride, 20449, tab.get("unlock:20449")!.at).check, "unchanged", "the moment of the failure hides the ride");
+  assert.equal((await settleHeld(tab, "unlock:20449", async (held) => unlockCheck(ride, 20449, Number(held.meta.sentAt)).check, () => clock))?.kind, "done");
+});
+
 test("a ride that is already over when the check finds it is announced as over", () => {
   const at = Date.parse("2026-10-29T12:00:00Z");
   const over = unlockCheck({ ongoing: [], latest: trip("t-2", 20449, "2026-10-29T12:00:05Z") }, 20449, at);
@@ -140,7 +151,7 @@ test("F3: an uncertain booking is settled by the bookings list only", () => {
   assert.equal(bookingCheck(null, 20449), "unknown");
   const bike = source("components/bike-actions.tsx");
   assert.match(bike, /bookingCheck\(await accountJson\("\/api\/bookings", z\.array\(bookingSchema\), "", sender\), bikeNumber\)/);
-  assert.match(bike, /unlockCheck\(await accountJson\("\/api\/trips\/current", tripCheckSchema, "", sender\), bikeNumber, held\.at\)/);
+  assert.match(bike, /unlockCheck\(await accountJson\("\/api\/trips\/current", tripCheckSchema, "", sender\), bikeNumber, Number\(held\.meta\.sentAt \?\? held\.at\)\)/);
 });
 
 type Reply = { status: number; text?: string; headers?: Record<string, string> };
@@ -354,7 +365,7 @@ test("F1/F3: booking and unlock are tracked in the shared store or not sent at a
     }
   }
   const bike = source("components/bike-actions.tsx");
-  assert.match(bike, /runOnce\(operations, key, \(\) => sendBikeAction\(action, \{ \.\.\.place, account: account\?\.email \?\? null \}\), \{\n\s+keep: true, meta: \{ stationNumber: place\.stationNumber, standNumber: place\.standNumber, bikeNumber: place\.bikeNumber \},/);
+  assert.match(bike, /runOnce\(operations, key, \(\) => sendBikeAction\(action, \{ \.\.\.place, account: account\?\.email \?\? null \}\), \{\n\s+keep: true, meta: \{ stationNumber: place\.stationNumber, standNumber: place\.standNumber, bikeNumber: place\.bikeNumber, sentAt \},/);
 });
 
 test("F3: a failed trip history read is unknown, never proof that the unlock did nothing", async () => {
