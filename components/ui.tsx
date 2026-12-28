@@ -195,7 +195,7 @@ export function Modal({ children, titleId, onClose, className = "" }: { children
   const element = useRef<HTMLDialogElement>(null);
   const closing = useRef(onClose);
   const left = useRef(false);
-  useEffect(() => { closing.current = onClose; if (left.current) onClose(); });
+  useEffect(() => { closing.current = onClose; if (left.current && !element.current?.getClientRects().length) onClose(); });
   useEffect(() => {
     const leave = () => { left.current = true; closing.current(); };
     window.addEventListener("hashchange", leave);

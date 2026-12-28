@@ -249,7 +249,7 @@ test("browser back is held while an action sends, and leaving a page closes its 
   const modal = source("components/ui.tsx");
   assert.match(modal, /window\.addEventListener\("hashchange", leave\);/);
   assert.match(modal, /const leave = \(\) => \{ left\.current = true; closing\.current\(\); \};/);
-  assert.match(modal, /closing\.current = onClose; if \(left\.current\) onClose\(\);/, "a window that was sending when its page was left closes as soon as it can");
+  assert.match(modal, /closing\.current = onClose; if \(left\.current && !element\.current\?\.getClientRects\(\)\.length\) onClose\(\);/, "a window hidden with its page closes once its request ends; one still on screen, like the logout, stays to say how it ended");
 });
 
 test("parity: review counts are grouped, an uncertain unlock is re-read automatically, durations and logout match iOS", () => {
