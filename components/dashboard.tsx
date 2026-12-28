@@ -395,7 +395,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
 function StationTitle({ station, favorite, account, onPress, onFavorite }: { station: Station; favorite: boolean; onPress: () => void } & Pick<Favorites, "account" | "onFavorite">) {
   return (
     <div className="station-title"><h2>{station.name}</h2>{!onFavorite ? null : account ? <FavoriteButton key={station.id} station={station} favorite={favorite} account={account} onPress={onPress} onChanged={onFavorite}/>
-      : <FavoriteToggle favorite={favorite} onClick={() => onFavorite(station.number, !favorite)}/>}</div>
+      : <FavoriteToggle favorite={favorite} onClick={() => { onPress(); onFavorite(station.number, !favorite); }}/>}</div>
   );
 }
 

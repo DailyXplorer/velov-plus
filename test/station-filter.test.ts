@@ -129,5 +129,6 @@ test("« Autour de moi » during a search shows the nearest station, unless some
   assert.match(page, /if \(answer\.supplied\.length\) openStation\(answer\.supplied\[0\]\.id\);/);
   assert.match(page, /function openStation\(id: string\) \{\n\s*setQuery\(""\);\n\s*choose\(id\);/);
   assert.match(page, /<StationMap [^\n]*onSelect=\{openStation\}/, "a pin does the same");
+  assert.match(page, /<FavoriteToggle favorite=\{favorite\} onClick=\{\(\) => \{ onPress\(\); onFavorite\(station\.number, !favorite\); \}\}\/>/, "without an account, the star keeps its station too");
   assert.match(page, /key=\{station\.id\} onClick=\{\(\) => openStation\(station\.id\)\}/);
 });
