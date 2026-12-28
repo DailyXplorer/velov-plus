@@ -267,6 +267,30 @@ test("a second bike unlocked before the end of the first ride is seen: both ride
   assert.equal(h.watch.active, false);
 });
 
+test("the ride that is ending does not answer for its own bike unlocked again", async () => {
+  const h = harness();
+  const first = trip("first", null, { bikeNumber: 20449 });
+  h.watch.follow("first");
+  await h.advance(WATCH_INTERVAL);
+  await h.answer({ ongoing: [first], latest: null });
+  h.watch.follow(null, 20449);
+  await h.advance(WATCH_INTERVAL);
+  await h.answer({ ongoing: [first], latest: null });
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(none({ ...first, startedAt: "2026-10-29T11:59:00Z", endedAt: "2026-10-29T12:00:10Z" }));
+  assert.deepEqual(h.docked.map((item) => item.tripId), ["first"]);
+  assert.equal(h.watch.active, true, "the second unlock is still waited for");
+});
+
+test("an unlock starts the three hours again", async () => {
+  const h = harness();
+  h.watch.follow("ride");
+  for (let elapsed = WATCH_INTERVAL; elapsed < WATCH_CAP; elapsed += WATCH_INTERVAL) { await h.advance(WATCH_INTERVAL); await h.answer(riding("ride")); }
+  h.watch.follow(null, 20449);
+  await h.advance(WATCH_INTERVAL);
+  assert.equal(h.inFlight, 1);
+});
+
 test("a ride replaced by another one between two readings is announced", async () => {
   const h = harness();
   h.watch.follow("first");
