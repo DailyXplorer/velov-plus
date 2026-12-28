@@ -213,7 +213,7 @@ export async function getDashboard(session: Session): Promise<Dashboard> {
     optional(read(`${account}/trips?status=FINISHED&status=ERROR&status=REVERSED`, z.array(rawTrip), session, "application/vnd.trip.v6+json"), null, "L’historique des trajets est momentanément indisponible."),
     optional(read(`${account}/trips/ongoing`, z.array(rawTrip), session, "application/vnd.trip.v6+json"), null, "Le trajet en cours n’a pas pu être vérifié."),
     optional(read(`${account}/payment`, z.object({ paymentValid: z.boolean() }), session, "application/vnd.payment.v3+json"), null, "Le moyen de paiement n’a pas pu être vérifié."),
-    optional(read(`${account}/rewards/history?page=0`, z.object({ content: z.array(rawMovement) }), session, "application/vnd.rewards.v5+json"), { content: [] }, "L’historique des points est momentanément indisponible."),
+    optional(read(`${account}/rewards/history?page=0`, z.object({ content: z.array(rawMovement) }), session, "application/vnd.rewards.v5+json"), null, "L’historique des points est momentanément indisponible."),
     optional(offers("all", () => read("/offers", z.array(offerSchema), session, "application/vnd.offer.v2+json")), [], "Le nom de la formule n’a pas pu être actualisé."),
     optional(rules("all", () => read("/rewards/configurations", z.array(ruleSchema), session, "application/vnd.rewards.v5+json")), [], "Les règles de fidélité n’ont pas pu être actualisées."),
     optional(getStations(), { stations: [], updatedAt: new Date().toISOString() }, "Les noms des stations sont momentanément indisponibles."),
@@ -232,7 +232,7 @@ export async function getDashboard(session: Session): Promise<Dashboard> {
     },
     rewards: {
       balance: rewards?.balance ?? null, total: rewards ? rewards.total ?? rewards.balance : null, autoSpend: rewards ? rewards.autoSpend ?? false : null,
-      movements: movements.content.map((movement) => ({ id: movement.id, date: utcDate(movement.createdAt), label: reasons[movement.reason ?? ""] ?? "Mouvement de points", amount: movement.amount * (movement.direction === "DEBIT" ? -1 : 1) })),
+      movements: movements?.content.map((movement) => ({ id: movement.id, date: utcDate(movement.createdAt), label: reasons[movement.reason ?? ""] ?? "Mouvement de points", amount: movement.amount * (movement.direction === "DEBIT" ? -1 : 1) })) ?? null,
       rules: ruleList.filter((rule) => rule.enable && reasons[rule.name]).map((rule) => ({ name: rule.name, label: reasons[rule.name], points: rule.reward, kind: rule.type === "RULE" ? "earn" : "spend" }))
     },
     subscription: !subscriptions ? "unavailable" : currentSubscription ? { id: currentSubscription.id ?? null, autoRenewal: period?.renewalDetails?.autoRenewalValue ?? null, autoRenewalAllowed: period?.renewalDetails?.autoRenewalBtn === true, title: offerList.find((offer) => offer.id === period?.offerId)?.title ?? (currentSubscription.type === "LT" ? "Abonnement longue durée" : "Ticket Vélo’v"), type: currentSubscription.type, validUntil: utcDate(period?.validityEnd), active: !currentSubscription.isLocked } : null,

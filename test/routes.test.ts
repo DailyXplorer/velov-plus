@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { register } from "node:module";
 import { afterEach, beforeEach, test } from "node:test";
 import { NextRequest } from "next/server.js";
@@ -9,6 +10,7 @@ register("./fixtures/app-loader.mjs", import.meta.url);
 const stats = await import("../app/api/stats/route.ts");
 const receipts = await import("../app/api/account/receipts/route.ts");
 const current = await import("../app/api/trips/current/route.ts");
+const dashboard = await import("../app/api/dashboard/route.ts");
 const { ACCOUNT_HEADER, accountDigest } = await import("../lib/operations.ts");
 
 const ACCOUNT = "3f0b1c52-7a57-4c42-9a29-0d6f0a5f3c11";
@@ -65,4 +67,17 @@ test("the trips read after an uncertain unlock name the last rides, not only the
   const body = await (await current.GET(await request("/api/trips/current"))).json();
   assert.equal(body.latest.id, "t-2");
   assert.deepEqual(body.recent.map((trip: { id: string }) => trip.id), ["t-2", "t-1"]);
+});
+
+test("a points history that cannot be read is said to be unavailable, never empty", async () => {
+  answers = { [`/accounts/${ACCOUNT}/rewards/history?page=0`]: { content: [] }, [`/accounts/${ACCOUNT}/rewards`]: { balance: 42 }, [`/accounts/${ACCOUNT}/`]: [], [`/accounts/${ACCOUNT}`]: { email: "person@example.com" } };
+  const read = async () => (await dashboard.GET(await request("/api/dashboard"))).json();
+  assert.deepEqual((await read()).rewards.movements, []);
+  answers[`/accounts/${ACCOUNT}/rewards/history?page=0`] = { error: "maintenance" };
+  const { rewards } = await read();
+  assert.equal(rewards.balance, 42);
+  assert.equal(rewards.movements, null);
+  const page = readFileSync("components/dashboard.tsx", "utf8");
+  assert.match(page, /\{!movements \? <EmptyState>Votre historique de points est momentanément indisponible\.<\/EmptyState> : null\}/);
+  assert.match(page, /\{movements\?\.length === 0 \? <EmptyState>Vous n’avez pas encore gagné ni dépensé de points\.<\/EmptyState> : null\}/);
 });

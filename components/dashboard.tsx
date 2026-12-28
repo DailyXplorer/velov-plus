@@ -179,6 +179,7 @@ export function PointsPage({ data, onAutoSpend, onChanged }: { onChanged: () => 
   const [limit, setLimit] = useState(8);
   const rules = data.rewards.rules.filter((rule) => rule.kind === "earn").slice(0, 3);
   const invite = data.rewards.rules.find((rule) => rule.name === "PROMOCODE");
+  const movements = data.rewards.movements;
   return (
     <div className="page-content">
       <div className="points-summary">
@@ -195,14 +196,15 @@ export function PointsPage({ data, onAutoSpend, onChanged }: { onChanged: () => 
       ) : null}
       <section className="points-history">
         <SectionHeading title="Historique"/>
-        {data.rewards.movements.slice(0, limit).map((movement) => (
+        {movements?.slice(0, limit).map((movement) => (
           <div className="movement" key={movement.id}>
             <span className="movement-description"><strong>{rewardLabel(movement.label)}</strong><small>{formatDate(movement.date, { day: "numeric", month: "long", year: "numeric" })}</small></span>
             <span className={`movement-amount ${movement.amount > 0 ? "is-credit" : ""}`}>{movement.amount > 0 ? "+" : ""}{formatCountSans(movement.amount)}</span>
           </div>
         ))}
-        {!data.rewards.movements.length ? <EmptyState>Vous n’avez pas encore gagné ni dépensé de points.</EmptyState> : null}
-        {data.rewards.movements.length > limit ? <div className="load-more"><Button variant="secondary" onClick={() => setLimit(limit + 12)}>Voir plus</Button></div> : null}
+        {!movements ? <EmptyState>Votre historique de points est momentanément indisponible.</EmptyState> : null}
+        {movements?.length === 0 ? <EmptyState>Vous n’avez pas encore gagné ni dépensé de points.</EmptyState> : null}
+        {movements && movements.length > limit ? <div className="load-more"><Button variant="secondary" onClick={() => setLimit(limit + 12)}>Voir plus</Button></div> : null}
       </section>
     </div>
   );
