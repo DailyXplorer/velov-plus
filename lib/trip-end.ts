@@ -145,7 +145,7 @@ export function createDockWatch({ check, docked, listed, visible, now = Date.now
     rides = new Set(ongoing.map((trip) => trip.id).filter((id) => !announced.has(id)));
     if (unlock) {
       const asked = unlock;
-      if (ongoing.some((trip) => startedBy(asked, trip))) unlock = null;
+      if (ongoing.some((trip) => rides.has(trip.id) && startedBy(asked, trip))) unlock = null;
       else if (latest && !announced.has(latest.id) && endedSince(asked, latest)) { ended.add(latest.id); unlock = null; }
       else if (now() - asked.asked >= UNLOCK_GRACE) unlock = null;
     }

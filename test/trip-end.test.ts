@@ -339,6 +339,9 @@ test("a ride is announced once, and never taken for the next unlock of the same 
   assert.equal(h.docked.length, 1);
   assert.equal(h.watch.active, true, "the second unlock is still waited for");
   await h.advance(WATCH_INTERVAL);
+  await h.answer({ ongoing: [trip("ridden", null, { bikeNumber: 20449 })], latest: null });
+  assert.equal(h.watch.active, true, "even if the first ride is listed again for a moment");
+  await h.advance(WATCH_INTERVAL);
   await h.answer({ ongoing: [trip("again", null, { bikeNumber: 20449 })], latest: null });
   await h.advance(WATCH_INTERVAL);
   await h.answer(none(trip("again", "2026-10-29T12:01:15Z", { bikeNumber: 20449 })));
