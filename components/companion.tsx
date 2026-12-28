@@ -6,7 +6,7 @@ import { z } from "zod";
 import { ArrowClockwiseIcon, BicycleIcon, CaretDownIcon, ChartIcon, HouseIcon, MapPinIcon, SignOutIcon, StarFourIcon, UserCircleIcon, WarningCircleIcon, XIcon } from "./icons";
 import { bookingSchema, dashboardSchema, type Booking, type Dashboard, type LoadError, type Page, type Trip } from "@/lib/models";
 import { rideOver } from "@/lib/bike-action";
-import { createDockWatch, greetingOf, tripCheckSchema } from "@/lib/trip-end";
+import { createDockWatch, greetingOf, sameTrips, tripCheckSchema } from "@/lib/trip-end";
 import { createRefreshGate, createRevisionLoader, createThrottle } from "@/lib/refresh-gate";
 import { sessionGate } from "@/lib/session-gate";
 import { whenIdle } from "@/lib/idle";
@@ -161,7 +161,10 @@ export function Companion({ start }: { start: StartMode }) {
           if (trip && stamp.live()) setEnded(trip);
         });
       },
-      started: () => { void loadDashboard(); },
+      listed: (ongoing) => {
+        const riding = ongoing.filter((trip) => !dockedTrips.current.has(trip.id));
+        setState((current) => current.kind !== "ready" || sameTrips(current.data.ongoing, riding) ? current : { kind: "ready", data: { ...current.data, ongoing: riding } });
+      },
       visible: () => document.visibilityState === "visible"
     });
     watch.current = current;

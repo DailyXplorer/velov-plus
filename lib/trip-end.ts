@@ -65,6 +65,10 @@ export function greetingOf(data: { trips: Trip[] | null; ongoing: Trip[] | null 
 export const tripCheckSchema = z.object({ ongoing: z.array(tripSchema).nullable(), latest: tripSchema.nullable() });
 export type TripCheck = z.infer<typeof tripCheckSchema>;
 
+export function sameTrips(left: Trip[] | null, right: Trip[]): boolean {
+  return left !== null && left.length === right.length && left.every((trip, index) => trip.id === right[index].id);
+}
+
 export const WATCH_INTERVAL = 20_000;
 export const WATCH_CAP = 3 * 3_600_000;
 export const UNLOCK_GRACE = 2 * 60_000;
@@ -74,28 +78,40 @@ type Timer = ReturnType<typeof setTimeout>;
 export type DockWatchDeps = {
   check: () => Promise<TripCheck>;
   docked: (tripId: string, latest: Trip | null) => void;
-  started?: (tripId: string) => void;
+  listed?: (ongoing: Trip[]) => void;
   visible: () => boolean;
   now?: () => number;
   setTimer?: (run: () => void, ms: number) => Timer;
   clearTimer?: (timer: Timer) => void;
 };
-type Watch = { kind: "idle" } | { kind: "unlocked"; since: number; asked: number; startedAt: number; bikeNumber: number | null } | { kind: "riding"; tripId: string; startedAt: number };
+type Unlock = { bikeNumber: number | null; since: number; asked: number; before: ReadonlySet<string> };
 
-export function createDockWatch({ check, docked, started, visible, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }: DockWatchDeps) {
-  let watch: Watch = { kind: "idle" };
+function startedBy(unlock: Unlock, trip: Trip): boolean {
+  return !unlock.before.has(trip.id) && (unlock.bikeNumber === null || trip.bikeNumber === null || trip.bikeNumber === unlock.bikeNumber);
+}
+function endedSince(unlock: Unlock, trip: Trip): boolean {
+  return !unlock.before.has(trip.id) && unlock.bikeNumber !== null && trip.bikeNumber === unlock.bikeNumber && trip.startedAt !== null && Date.parse(trip.startedAt) >= unlock.since - START_SLACK;
+}
+
+export function createDockWatch({ check, docked, listed, visible, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }: DockWatchDeps) {
+  const announced = new Set<string>();
+  let rides: ReadonlySet<string> = new Set();
+  let unlock: Unlock | null = null;
+  let startedAt = 0;
   let timer: Timer | null = null;
   let inFlight = false;
   let generation = 0;
   let interval = WATCH_INTERVAL;
   let nextCheckAt: number | null = null;
 
+  const active = () => rides.size > 0 || unlock !== null;
   function cancel() {
     if (timer !== null) clearTimer(timer);
     timer = null;
   }
   function stop() {
-    watch = { kind: "idle" };
+    rides = new Set();
+    unlock = null;
     generation += 1;
     interval = WATCH_INTERVAL;
     nextCheckAt = null;
@@ -103,64 +119,65 @@ export function createDockWatch({ check, docked, started, visible, now = Date.no
   }
   function schedule(delay = interval) {
     cancel();
-    if (watch.kind === "idle") return;
+    if (!active()) return;
     nextCheckAt = now() + delay;
-    timer = setTimer(() => void tick(), delay);
+    if (!inFlight) timer = setTimer(() => void tick(), delay);
   }
 
   async function tick() {
     timer = null;
-    if (watch.kind === "idle" || inFlight || !visible()) return;
-    if (now() - watch.startedAt >= WATCH_CAP) return stop();
+    if (!active() || inFlight || !visible()) return;
+    if (now() - startedAt >= WATCH_CAP) return stop();
     const sent = generation;
     inFlight = true;
     let answer: TripCheck | null = null;
     try { answer = await check(); } catch {}
     finally { inFlight = false; }
     if (sent !== generation) {
-      if (timer === null) schedule();
+      if (timer === null) schedule(Math.max(0, (nextCheckAt ?? now()) - now()));
       return;
     }
     const ongoing = answer?.ongoing;
     interval = ongoing ? WATCH_INTERVAL : Math.min(interval * 2, WATCH_BACKOFF_CAP);
-    if (ongoing?.length) {
-      const fresh = watch.kind === "unlocked";
-      watch = { kind: "riding", tripId: ongoing[0].id, startedAt: watch.startedAt };
-      if (fresh) started?.(ongoing[0].id);
-    } else if (ongoing && watch.kind === "riding") {
-      const { tripId } = watch;
-      stop();
-      return docked(tripId, answer?.latest ?? null);
-    } else if (ongoing && watch.kind === "unlocked") {
-      const latest = answer?.latest ?? null;
-      const ridden = latest && watch.bikeNumber !== null && latest.bikeNumber === watch.bikeNumber && latest.startedAt && Date.parse(latest.startedAt) >= watch.since - START_SLACK;
-      if (ridden) { stop(); return docked(latest.id, latest); }
-      if (now() - watch.asked >= UNLOCK_GRACE) return stop();
+    if (!ongoing) return schedule();
+    const latest = answer?.latest ?? null;
+    const ended = new Set([...rides].filter((id) => !ongoing.some((trip) => trip.id === id)));
+    rides = new Set(ongoing.map((trip) => trip.id).filter((id) => !announced.has(id)));
+    if (unlock) {
+      const asked = unlock;
+      if (ongoing.some((trip) => startedBy(asked, trip))) unlock = null;
+      else if (latest && !announced.has(latest.id) && endedSince(asked, latest)) { ended.add(latest.id); unlock = null; }
+      else if (now() - asked.asked >= UNLOCK_GRACE) unlock = null;
     }
-    schedule();
+    if (active()) schedule(); else stop();
+    listed?.(ongoing);
+    for (const id of ended) { announced.add(id); docked(id, latest); }
   }
 
   return {
     follow(tripId: string | null, bikeNumber: number | null = null, sentAt = now()) {
-      const startedAt = watch.kind === "idle" ? now() : watch.startedAt;
-      const fresh = bikeNumber !== null && !(watch.kind === "riding" && watch.tripId === tripId);
-      if (tripId) {
-        watch = { kind: "riding", tripId, startedAt };
-        if (fresh) started?.(tripId);
-      } else if (watch.kind !== "riding") {
-        const since = watch.kind === "unlocked" && watch.bikeNumber === bikeNumber ? watch.since : sentAt;
-        watch = { kind: "unlocked", since, asked: now(), startedAt, bikeNumber };
+      if (tripId !== null && (rides.has(tripId) || announced.has(tripId))) {
+        if (timer === null && !inFlight) schedule();
+        return;
       }
-      if (timer === null && !inFlight) schedule();
+      if (tripId === null || !active()) startedAt = now();
+      if (tripId !== null) rides = new Set([...rides, tripId]);
+      else {
+        const again = unlock?.bikeNumber === bikeNumber ? unlock : null;
+        unlock = { bikeNumber, since: again?.since ?? sentAt, asked: now(), before: again?.before ?? rides };
+      }
+      generation += 1;
+      interval = WATCH_INTERVAL;
+      schedule(tripId !== null && bikeNumber !== null ? 0 : interval);
     },
     visibilityChanged() {
-      if (watch.kind === "idle" || inFlight) return;
+      if (!active() || inFlight) return;
       cancel();
       if (!visible()) return;
       const wait = nextCheckAt === null ? 0 : nextCheckAt - now();
       if (wait > 0) schedule(wait); else void tick();
     },
     stop,
-    get active() { return watch.kind !== "idle"; }
+    get active() { return active(); }
   };
 }
