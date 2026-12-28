@@ -7,6 +7,7 @@ Rules for anyone, human or coding agent, who changes this repo. Product and desi
 - Never send a state-changing call (book, unlock, rate, logout, profile, favourites, auto-spend, auto-renewal, invite code, contact, « 15 minutes de plus ») to the real Cyclocity API, never log into a real account, and never test a remote release, unless the owner explicitly approves that exact action, bike and station.
 - An agent may only send the anonymous `client_tokens` POST and public GETs (stations, bikes of a station). Never type or store the owner’s credentials.
 - Tests mock `fetch`. Every defect fix ships with a mocked test that fails before the fix and passes after it.
+- To test a real route, register `test/fixtures/app-loader.mjs` before importing it (`test/routes.test.ts`). It also replaces `lib/write-transport.ts` with a recorder, so no test can send a write.
 - Never force a logout of other sessions and never assume one device per account.
 - The iOS app talks to Cyclocity directly, so there are no server logs: debug it from the on-device technical journal, never by logging into the account.
 - Out of scope on purpose: payment methods (Worldline hosted page and 3-D Secure), buying or changing plans and badges (multi-step `processes` with payment), e-mail and password (Keycloak identity), account deletion (never).
