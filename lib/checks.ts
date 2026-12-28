@@ -1,5 +1,5 @@
 import type { Check } from "./outcome.ts";
-import type { Dashboard, ProfileBody } from "./models.ts";
+import { type Dashboard, type ProfileBody, profileBodySchema } from "./models.ts";
 
 type Profile = Dashboard["profile"];
 
@@ -63,14 +63,22 @@ export async function profileMeta(before: Profile, body: ProfileBody): Promise<R
   return { fields: [...mask].join(","), wanted: await hashOf(wantedOf(body)), before: await hashOf(fieldsOf(before, mask)) };
 }
 
+export async function scrubbedProfileMeta(meta: Record<string, string | number>): Promise<Record<string, string | number>> {
+  if (meta.body === undefined) return meta;
+  let body: unknown = null;
+  try { body = JSON.parse(String(meta.body)); } catch {}
+  const parsed = profileBodySchema.safeParse(body);
+  return parsed.success ? { fields: [...maskOf(parsed.data)].join(","), wanted: await hashOf(wantedOf(parsed.data)) } : {};
+}
+
 export function sameProfileChange(left: Record<string, string | number>, right: Record<string, string | number>): boolean {
   return left.fields === right.fields && left.wanted === right.wanted;
 }
 
 export async function storedProfileCheck(after: Profile, meta: Record<string, string | number>): Promise<Check> {
   const { fields, wanted, before } = meta;
-  if (typeof fields !== "string" || typeof wanted !== "string" || typeof before !== "string" || !fields) return "unknown";
+  if (typeof fields !== "string" || typeof wanted !== "string" || !fields) return "unknown";
   const now = await hashOf(fieldsOf(after, new Set(fields.split(","))));
   if (now === wanted) return "applied";
-  return now === before ? "unchanged" : "different";
+  return before === undefined || now === before ? "unchanged" : "different";
 }

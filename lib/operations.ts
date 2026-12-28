@@ -169,6 +169,18 @@ export function createOperations(storage: () => Store | null, now: () => number 
       }).catch(() => {});
       changed();
     },
+    async convert(prefix: string, change: (meta: Meta) => Promise<Meta>) {
+      for (const [key, entry] of Object.entries(saved() ?? {})) {
+        if (!key.startsWith(prefix)) continue;
+        const meta = await change(entry.meta);
+        if (meta === entry.meta) continue;
+        await locked(() => {
+          const current = saved()?.[key];
+          if (current?.id === entry.id) write(key, { ...current, meta }, false);
+        }).catch(() => {});
+        changed();
+      }
+    },
     async clear(key: string, id: string): Promise<boolean> {
       if (running.has(key)) return false;
       const cleared = await locked(() => {
