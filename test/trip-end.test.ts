@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { type Trip, rateBodySchema } from "../lib/models.ts";
-import { type Stars, type TripCheck, UNLOCK_GRACE, WATCH_BACKOFF_CAP, WATCH_CAP, WATCH_INTERVAL, createDockWatch, dismissTrip, greetingOf, sameTrips, sendStars, starLabels, tripToGreet, wasDismissed } from "../lib/trip-end.ts";
+import { type Stars, type TripCheck, UNLOCK_GRACE, WATCH_BACKOFF_CAP, WATCH_CAP, WATCH_INTERVAL, createDockWatch, createLateEnds, dismissTrip, greetingOf, sameTrips, sendStars, starLabels, tripToGreet, wasDismissed } from "../lib/trip-end.ts";
 import { HISTORY_LAG, isUncertain } from "../lib/outcome.ts";
 import { SENDING_LIMIT, createOperations, runOnce, settleHeld } from "../lib/operations.ts";
 
@@ -431,7 +431,7 @@ test("each ride has its own sheet, one after the other, and none comes back once
   assert.match(companion, /<TripEndedSheet key=\{ended\[0\]\.id\} trip=\{ended\[0\]\} onClose=\{\(\) => setEnded\(\(trips\) => trips\.filter\(\(item\) => item\.id !== ended\[0\]\.id\)\)\}\/>/, "the stars of a ride never move to the next one");
   assert.match(companion, /data\?\.trips\?\.find\(\(item\) => item\.id === tripId\) \?\? \(latest\?\.id === tripId \? latest : null\)/, "only the ride that ended is announced");
   assert.match(companion, /unlocked: \(tripId: string \| null, bikeNumber: number, sentAt\?: number\) => watch\.current\?\.follow\(tripId, bikeNumber, sentAt\)/);
-  assert.match(companion, /if \(state\.kind === "signedOut"\) \{ watch\.current\?\.stop\(\); return; \}/);
+  assert.match(companion, /if \(state\.kind === "signedOut"\) \{ watch\.current\?\.stop\(\); lateEnds\.current\.clear\(\); return; \}/);
   assert.match(companion, /document\.addEventListener\("visibilitychange", changed\);/);
   assert.match(companion, /if \(trip\) watch\.current\?\.follow\(trip\.id\);/);
   assert.match(companion, /visible: \(\) => document\.visibilityState === "visible"/);
@@ -749,6 +749,22 @@ test("R2: a rating the browser gave up on stays held while Vélo’v may still r
     assert.equal(posts.length, 1);
   }
   assert.ok(waits.length === 2 && waits.every((ms) => ms > route), `${waits} ms against a ${route} ms route`);
+});
+
+test("a ride that ended before the history could show it is announced by the first reading that does", () => {
+  const ends = createLateEnds();
+  ends.wait("late");
+  assert.deepEqual(ends.shown(null), []);
+  assert.deepEqual(ends.shown([trip("other", "2026-10-29T11:00:00Z")]), []);
+  const late = trip("late", "2026-10-29T12:00:00Z");
+  assert.deepEqual(ends.shown([late, trip("other", "2026-10-29T11:00:00Z")]), [late]);
+  assert.deepEqual(ends.shown([late]), [], "announced once");
+  ends.wait("lost");
+  ends.clear();
+  assert.deepEqual(ends.shown([trip("lost", "2026-10-29T12:00:00Z")]), [], "nothing is kept for the next account");
+  const companion = readFileSync("components/companion.tsx", "utf8");
+  assert.match(companion, /else if \(stamp\.live\(\)\) lateEnds\.current\.wait\(tripId\);/);
+  assert.match(companion, /for \(const late of lateEnds\.current\.shown\(state\.data\.trips\)\) announce\(late\);/);
 });
 
 test("signing in again offers the last ride to rate, as a page load does", () => {

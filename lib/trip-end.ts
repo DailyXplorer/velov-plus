@@ -70,6 +70,15 @@ export function sameTrips(left: Trip[] | null, right: Trip[]): boolean {
   return left !== null && left.length === right.length && right.every((trip) => left.some((known) => known.id === trip.id));
 }
 
+export function createLateEnds() {
+  const waiting = new Set<string>();
+  return {
+    wait(tripId: string) { waiting.add(tripId); },
+    shown(trips: Trip[] | null): Trip[] { return (trips ?? []).filter((trip) => waiting.delete(trip.id)); },
+    clear() { waiting.clear(); }
+  };
+}
+
 export const WATCH_INTERVAL = 20_000;
 export const WATCH_CAP = 3 * 3_600_000;
 export const UNLOCK_GRACE = 2 * 60_000;

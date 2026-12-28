@@ -6,7 +6,7 @@ import { z } from "zod";
 import { ArrowClockwiseIcon, BicycleIcon, CaretDownIcon, ChartIcon, HouseIcon, MapPinIcon, SignOutIcon, StarFourIcon, UserCircleIcon, WarningCircleIcon, XIcon } from "./icons";
 import { bookingSchema, dashboardSchema, type Booking, type Dashboard, type LoadError, type Page, type Trip } from "@/lib/models";
 import { rideOver } from "@/lib/bike-action";
-import { createDockWatch, greetingOf, sameTrips, tripCheckSchema, wasDismissed } from "@/lib/trip-end";
+import { createDockWatch, createLateEnds, greetingOf, sameTrips, tripCheckSchema, wasDismissed } from "@/lib/trip-end";
 import { createRefreshGate, createRevisionLoader, createThrottle } from "@/lib/refresh-gate";
 import { sessionGate } from "@/lib/session-gate";
 import { whenIdle } from "@/lib/idle";
@@ -79,6 +79,7 @@ export function Companion({ start }: { start: StartMode }) {
   const wantedDone = useCallback(() => setStationWanted(null), []);
   const watch = useRef<ReturnType<typeof createDockWatch> | null>(null);
   const dockedTrips = useRef(new Set<string>());
+  const lateEnds = useRef(createLateEnds());
   const greeted = useRef(false);
   const refreshGate = useRef(createRefreshGate());
   const session = useRef(sessionGate);
@@ -160,6 +161,7 @@ export function Companion({ start }: { start: StartMode }) {
         void loadDashboard().then((data) => {
           const trip = data?.trips?.find((item) => item.id === tripId) ?? (latest?.id === tripId ? latest : null);
           if (trip && stamp.live()) announce(trip);
+          else if (stamp.live()) lateEnds.current.wait(tripId);
         });
       },
       listed: (ongoing) => {
@@ -175,8 +177,9 @@ export function Companion({ start }: { start: StartMode }) {
   }, [loadDashboard, expire, announce]);
 
   useEffect(() => {
-    if (state.kind === "signedOut") { watch.current?.stop(); return; }
+    if (state.kind === "signedOut") { watch.current?.stop(); lateEnds.current.clear(); return; }
     if (state.kind !== "ready") return;
+    for (const late of lateEnds.current.shown(state.data.trips)) announce(late);
     const trip = state.data.ongoing?.find((item) => !dockedTrips.current.has(item.id));
     if (trip) watch.current?.follow(trip.id);
     if (greeted.current) return;
