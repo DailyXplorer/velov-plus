@@ -80,7 +80,7 @@ export type DockWatchDeps = {
   setTimer?: (run: () => void, ms: number) => Timer;
   clearTimer?: (timer: Timer) => void;
 };
-type Watch = { kind: "idle" } | { kind: "unlocked"; since: number; startedAt: number; bikeNumber: number | null } | { kind: "riding"; tripId: string; startedAt: number };
+type Watch = { kind: "idle" } | { kind: "unlocked"; since: number; asked: number; startedAt: number; bikeNumber: number | null } | { kind: "riding"; tripId: string; startedAt: number };
 
 export function createDockWatch({ check, docked, started, visible, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }: DockWatchDeps) {
   let watch: Watch = { kind: "idle" };
@@ -135,7 +135,7 @@ export function createDockWatch({ check, docked, started, visible, now = Date.no
       const latest = answer?.latest ?? null;
       const ridden = latest && watch.bikeNumber !== null && latest.bikeNumber === watch.bikeNumber && latest.startedAt && Date.parse(latest.startedAt) >= watch.since - START_SLACK;
       if (ridden) { stop(); return docked(latest.id, latest); }
-      if (now() - watch.since >= UNLOCK_GRACE) return stop();
+      if (now() - watch.asked >= UNLOCK_GRACE) return stop();
     }
     schedule();
   }
@@ -147,7 +147,10 @@ export function createDockWatch({ check, docked, started, visible, now = Date.no
       if (tripId) {
         watch = { kind: "riding", tripId, startedAt };
         if (fresh) started?.(tripId);
-      } else if (watch.kind === "idle") watch = { kind: "unlocked", since: now(), startedAt, bikeNumber };
+      } else if (watch.kind !== "riding") {
+        const since = watch.kind === "unlocked" && watch.bikeNumber === bikeNumber ? watch.since : now();
+        watch = { kind: "unlocked", since, asked: now(), startedAt, bikeNumber };
+      }
       if (timer === null && !inFlight) schedule();
     },
     visibilityChanged() {

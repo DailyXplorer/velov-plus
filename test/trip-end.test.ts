@@ -278,6 +278,51 @@ test("an unlock that never turns into a trip stops the watch after the grace per
   assert.equal(h.checks, UNLOCK_GRACE / WATCH_INTERVAL);
 });
 
+test("a bike unlocked again is followed for as long as the first time", async () => {
+  const h = harness();
+  h.watch.follow(null, 20449);
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(none());
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(none());
+  await h.advance(35_000);
+  if (h.inFlight) await h.answer(none());
+  h.watch.follow(null, 20449);
+  for (let turn = 0; turn < 3; turn++) { await h.advance(WATCH_INTERVAL); await h.answer(none()); }
+  assert.equal(h.watch.active, true, "two minutes after the first unlock, the second one is still followed");
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(riding("again"));
+  assert.deepEqual(h.started, ["again"]);
+  while (h.watch.active) { await h.advance(WATCH_INTERVAL); if (h.inFlight) await h.answer(none()); }
+  assert.equal(h.docked.length, 1);
+});
+
+test("the bike unlocked last is the one whose ride is announced", async () => {
+  const h = harness();
+  h.watch.follow(null, 20449);
+  await h.advance(10_000);
+  h.watch.follow(null, 20117);
+  await h.setVisible(false);
+  await h.advance(10 * 60_000);
+  await h.setVisible(true);
+  const ridden = trip("ridden", "2026-10-29T12:08:00Z", { startedAt: "2026-10-29T12:01:00Z", bikeNumber: 20117 });
+  await h.answer(none(ridden));
+  assert.deepEqual(h.docked, [{ tripId: "ridden", latest: ridden }]);
+});
+
+test("a ride found over by a late check still counts from the first unlock", async () => {
+  const h = harness();
+  h.watch.follow(null, 20449);
+  await h.setVisible(false);
+  await h.advance(20 * 60_000);
+  h.watch.follow(null, 20449);
+  await h.setVisible(true);
+  const ridden = trip("ridden", "2026-10-29T12:08:00Z", { startedAt: "2026-10-29T12:01:00Z", bikeNumber: 20449 });
+  if (!h.inFlight) await h.advance(WATCH_INTERVAL);
+  await h.answer(none(ridden));
+  assert.deepEqual(h.docked, [{ tripId: "ridden", latest: ridden }]);
+});
+
 test("stopping drops the answer of a check already sent, even once a new ride is followed", async () => {
   const h = harness();
   h.watch.follow("ride");
