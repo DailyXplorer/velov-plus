@@ -211,6 +211,7 @@ export function Companion({ start }: { start: StartMode }) {
     setEnded(null);
     setUnlocking(null);
     setReleased(null);
+    setStandsAsked(0);
     forgetStats();
     setState({ kind: "loading" });
     dashboard.bump();

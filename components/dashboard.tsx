@@ -252,7 +252,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
   const [position, setPosition] = useState<UserPosition | null>(null);
   const [fit, setFit] = useState<Point[] | null>(null);
   const [locating, setLocating] = useState(false);
-  const [answered, setAnswered] = useState(standsAsked);
+  const [answered, setAnswered] = useState(0);
   if (standsAsked !== answered) { setAnswered(standsAsked); setFilter("stands"); setQuery(""); setSelected(null); setOpened(null); }
   const stations = resource.kind === "ready" ? resource.data.stations : NO_STATIONS;
   const favorites = useMemo(() => new Set(favoriteList), [favoriteList]);
