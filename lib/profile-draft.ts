@@ -20,6 +20,15 @@ export function rebaseDraft(draft: Draft, from: Profile, to: Profile): Draft {
   return next;
 }
 
+export function dropSent(draft: Draft, sent: ProfileBody, profile: Profile): Draft {
+  const shown = draftOf(profile);
+  const next = { ...draft };
+  for (const key of ["firstName", "lastName", "zipCode", "city", "country"] as const) if (sent[key] !== undefined) next[key] = shown[key];
+  if (sent.address !== undefined) { next.address = shown.address; next.complement = shown.complement; }
+  if (sent.phoneNumber !== undefined) next.phone = shown.phone;
+  return next;
+}
+
 const nameError = (field: unknown) => `Ce ${field === "firstName" ? "prénom" : "nom"} n’est pas valide. Utilisez uniquement des lettres, des espaces, des apostrophes et des traits d’union, avec ${NAME_MAX} caractères au plus.`;
 
 export function changesOf(profile: Profile, draft: Draft): { body: ProfileBody } | { error: string } | null {

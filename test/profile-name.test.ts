@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { patchProfile } from "../lib/cyclocity.ts";
 import { type Dashboard, formatName, profileBodySchema } from "../lib/models.ts";
-import { changesOf, draftOf, rebaseDraft } from "../lib/profile-draft.ts";
+import { changesOf, draftOf, dropSent, rebaseDraft } from "../lib/profile-draft.ts";
 
 const auth = { accountId: "acc-1", token: "client", identity: "user" };
 const profile: Dashboard["profile"] = {
@@ -42,6 +42,15 @@ test("the form sends only the fields that changed, and nothing when nothing chan
   const both = changesOf(profile, { ...draftOf(profile), firstName: "Jeanne", city: "Villeurbanne" });
   assert.ok(both && "body" in both);
   assert.deepEqual(both.body, { firstName: "Jeanne", city: "Villeurbanne" });
+});
+
+test("the fields Vélo’v kept differently show its values again, and the others keep what was typed", () => {
+  const stored = { ...profile, address: "2 RUE EXEMPLE", phoneNumber: "+33698765432" };
+  const draft = { ...draftOf(profile), address: "2 rue de l’Exemple", phone: "06 98 76 54 33", city: "Villeurbanne" };
+  const sent = { address: { name: "2 rue de l’Exemple", complement: "" }, phoneNumber: "+33698765433" };
+  const early = rebaseDraft(dropSent(draft, sent, profile), profile, stored);
+  const late = dropSent(rebaseDraft(draft, profile, stored), sent, stored);
+  for (const next of [early, late]) assert.deepEqual([next.address, next.phone, next.city], ["2 RUE EXEMPLE", draftOf(stored).phone, "Villeurbanne"]);
 });
 
 test("an unchanged name is sent as Vélo’v stores it, never reformatted", () => {

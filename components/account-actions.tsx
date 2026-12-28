@@ -4,7 +4,7 @@ import { type ReactNode, useId, useRef, useState } from "react";
 import { z } from "zod";
 import { DownloadSimpleIcon, PencilIcon, XIcon } from "./icons";
 import { ADDRESS_MAX, NAME_MAX, type Dashboard, type Outcome, type ProfileBody, type Receipt, type Station, type Trip, autoSpendResultSchema, formatDate, formatPhone, outcomeSchema } from "@/lib/models";
-import { type Draft, changesOf, countries, countryName, draftOf, rebaseDraft } from "@/lib/profile-draft";
+import { type Draft, changesOf, countries, countryName, draftOf, dropSent, rebaseDraft } from "@/lib/profile-draft";
 import { type Check, UNCERTAIN, UNVERIFIED, isUncertain, networkFailure, technicalLine } from "@/lib/outcome";
 import { journal } from "@/lib/journal";
 import { favoriteSaved, favoriteUnsure, toaster } from "@/lib/toast";
@@ -250,6 +250,7 @@ export function ProfileCoordinates({ profile, account, onSaved }: { profile: Pro
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [asking, setAsking] = useState<{ body: ProfileBody | null; meta: Operation["meta"] } | null>(null);
+  const [differs, setDiffers] = useState(false);
   const digest = useAccountKey(account);
   const operationKey = digest ? `profile:${digest}` : null;
   const held = useOperation(operationKey);
@@ -274,8 +275,16 @@ export function ProfileCoordinates({ profile, account, onSaved }: { profile: Pro
 
   async function check(held: Operation) {
     const state = await storedProfileCheck((await readDashboard(digest)).profile, held.meta);
+    setDiffers(state === "different" && asking !== null && sameProfileChange(held.meta, asking.meta));
     if (state === "different") onSaved();
     return state;
+  }
+
+  function closed() {
+    const sent = asking?.body;
+    if (differs && sent && !held) setForm((current) => current && { draft: dropSent(rebaseDraft(current.draft, current.from, profile), sent, profile), from: profile });
+    setDiffers(false);
+    setAsking(null);
   }
 
   return (
@@ -310,7 +319,7 @@ export function ProfileCoordinates({ profile, account, onSaved }: { profile: Pro
         </>
       )}
       {asking ? (
-        <ConfirmDialog title="Enregistrer les modifications ?" onClose={() => setAsking(null)}
+        <ConfirmDialog title="Enregistrer les modifications ?" onClose={closed}
           onDone={done} check={check} operationKey={operationKey} meta={asking.meta}
           run={async () => asking.body ? (await sendWrite("/api/account/profile", "PATCH", digest, asking.body)).outcome : failure(0, "local.profile.redo", "Modifiez de nouveau vos coordonnées.")}/>
       ) : null}

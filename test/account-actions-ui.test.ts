@@ -48,7 +48,7 @@ test("a confirmed action closes its dialog: no success panel, no second button t
 
 test("the profile confirmation is the question alone, without a before/after list", () => {
   const component = source("components/account-actions.tsx");
-  assert.match(component, /title="Enregistrer les modifications \?" onClose=\{\(\) => setAsking\(null\)\}\n\s+onDone=[^\n]*\n\s+run=\{[^\n]*\}\/>/);
+  assert.match(component, /title="Enregistrer les modifications \?" onClose=\{closed\}\n\s+onDone=[^\n]*\n\s+run=\{[^\n]*\}\/>/);
   assert.doesNotMatch(component, /Avant :|\.changes\b/);
 });
 
@@ -213,6 +213,13 @@ test("coordinates typed after an uncertain change stay in the form once that cha
   assert.match(actions, /if \(!asking\?\.body \|\| sameProfileChange\(saved, asking\.meta\)\) setForm\(null\);\n\s+else setNotice\(EARLIER_SAVED\);\n\s+onSaved\(\);/);
   assert.match(actions, /const draft = form && rebaseDraft\(form\.draft, form\.from, profile\);/);
   assert.match(actions, /if \(state === "different"\) onSaved\(\);/);
+});
+
+test("coordinates Vélo’v kept differently are shown in the form once the window is closed", () => {
+  const actions = source("components/account-actions.tsx");
+  assert.match(actions, /setDiffers\(state === "different" && asking !== null && sameProfileChange\(held\.meta, asking\.meta\)\);/);
+  assert.match(actions, /if \(differs && sent && !held\) setForm\(\(current\) => current && \{ draft: dropSent\(rebaseDraft\(current\.draft, current\.from, profile\), sent, profile\), from: profile \}\);/);
+  assert.match(actions, /<ConfirmDialog title="Enregistrer les modifications\s\?" onClose=\{closed\}/);
 });
 
 test("« Vérifier » that proves nothing says so instead of leaving the window unchanged", () => {
