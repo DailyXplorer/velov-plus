@@ -710,6 +710,13 @@ test("R2: a rating the browser gave up on stays held while Vélo’v may still r
   assert.ok(waits.length === 2 && waits.every((ms) => ms > route), `${waits} ms against a ${route} ms route`);
 });
 
+test("signing in again offers the last ride to rate, as a page load does", () => {
+  const companion = readFileSync("components/companion.tsx", "utf8");
+  const connected = /function connected\(\) \{[\s\S]*?\n  \}/.exec(companion)?.[0] ?? "";
+  assert.match(connected, /greeted\.current = false;/);
+  assert.ok(connected.indexOf("greeted.current = false;") < connected.indexOf("loadDashboard()"));
+});
+
 test("the « Trajet terminé » greeting waits for a readable trip list instead of being spent on a failed read", () => {
   const storage = memoryStorage();
   const finished = trip("latest", "2026-10-29T11:40:00Z");

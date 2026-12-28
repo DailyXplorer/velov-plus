@@ -207,6 +207,7 @@ export function Companion({ start }: { start: StartMode }) {
 
   function connected() {
     session.current.end();
+    greeted.current = false;
     setEnded([]);
     setUnlocking(null);
     setReleased(null);
