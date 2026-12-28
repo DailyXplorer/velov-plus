@@ -242,7 +242,7 @@ function StationSupply({ station, distance }: { station: Station; distance: stri
   );
 }
 
-export function StationsPage({ resource, reload, reloading, favorites: favoriteList, account, onFavorite, standsAsked = 0, stationWanted = null, onStationShown }: { resource: Resource<StationData>; standsAsked?: number; stationWanted?: number | null; onStationShown?: () => void } & Reload & Favorites) {
+export function StationsPage({ resource, reload, reloading, favorites: favoriteList, account, onFavorite, standsAsked = 0, stationWanted = null, onWantedDone }: { resource: Resource<StationData>; standsAsked?: number; stationWanted?: number | null; onWantedDone?: () => void } & Reload & Favorites) {
   const phone = useIsPhone();
   const [query, setQuery] = useState("");
   const [allFound, setAllFound] = useState(false);
@@ -281,10 +281,11 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
     openings.current += 1;
     setSelected(stations.find((station) => station.number === stationWanted)?.id ?? null);
     setRecentred((count) => count + 1);
-    onStationShown?.();
-  }, [stationWanted, stations, onStationShown]);
+    onWantedDone?.();
+  }, [stationWanted, stations, onWantedDone]);
 
   function changeFilter(next: StationFilter) {
+    onWantedDone?.();
     setFilter(next);
     setSelected(selectionUnder(next, stations, selected, favorites));
   }
@@ -329,7 +330,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
       <div className="stations-toolbar">
         <div className="search-field">
           <label className="search-input"><MagnifyingGlassIcon size={19} weight="light" aria-hidden="true"/>
-            <input aria-label="Rechercher une station" placeholder={phone ? "Rechercher" : "Rechercher une station"} value={query} onChange={(event) => { setQuery(event.target.value); setAllFound(false); }}/>
+            <input aria-label="Rechercher une station" placeholder={phone ? "Rechercher" : "Rechercher une station"} value={query} onChange={(event) => { onWantedDone?.(); setQuery(event.target.value); setAllFound(false); }}/>
             {query ? <button className="icon-button" aria-label="Effacer la recherche" onClick={() => setQuery("")}><XIcon size={16} weight="light"/></button> : null}
           </label>
           <SelectField className="select-inline" label="Afficher" hideLabel value={filter} onChange={changeFilter}

@@ -75,7 +75,7 @@ export function Companion({ start }: { start: StartMode }) {
   const [released, setReleased] = useState<Release | null>(null);
   const [standsAsked, setStandsAsked] = useState(0);
   const [stationWanted, setStationWanted] = useState<number | null>(null);
-  const stationShown = useCallback(() => setStationWanted(null), []);
+  const wantedDone = useCallback(() => setStationWanted(null), []);
   const watch = useRef<ReturnType<typeof createDockWatch> | null>(null);
   const dockedTrips = useRef(new Set<string>());
   const greeted = useRef(false);
@@ -309,7 +309,7 @@ export function Companion({ start }: { start: StartMode }) {
           </header>
           <main id="main-content" className="main-content" tabIndex={-1}>
             {trip && data ? (
-              <OngoingBanner trip={trip} onFindStand={() => { setStandsAsked((asked) => asked + 1); navigate("stations"); }}>
+              <OngoingBanner trip={trip} onFindStand={() => { setStationWanted(null); setStandsAsked((asked) => asked + 1); navigate("stations"); }}>
                 <ViaAction stations={stationData?.stations ?? []} account={data.profile.email} tripId={trip.id}/>
               </OngoingBanner>
             ) : null}
@@ -318,7 +318,7 @@ export function Companion({ start }: { start: StartMode }) {
               page && mapPages.has(page) ? (
                 <BookingsContext.Provider value={null}>
                   <LoadFailure failure={state} layout="banner" pending={refreshing} onRetry={() => void loadDashboard()}> Les stations restent disponibles.</LoadFailure>
-                  <div className="page-slot"><StationsPage resource={stations} reload={reloadStations} reloading={stationsPending} favorites={NO_FAVORITES} stationWanted={page === "stations" ? stationWanted : null} onStationShown={stationShown} account={null} onFavorite={null}/></div>
+                  <div className="page-slot"><StationsPage resource={stations} reload={reloadStations} reloading={stationsPending} favorites={NO_FAVORITES} stationWanted={page === "stations" ? stationWanted : null} onWantedDone={wantedDone} account={null} onFavorite={null}/></div>
                 </BookingsContext.Provider>
               ) : <LoadFailure failure={state} layout="page" pending={refreshing} onRetry={() => void loadDashboard()}/>
             ) : (
@@ -330,7 +330,7 @@ export function Companion({ start }: { start: StartMode }) {
                   </details>
                 ) : null}
                 {kept.has("overview") ? <div className="page-slot" hidden={page !== "overview"}><Overview data={state.data} stations={stations} navigate={navigate} reload={reloadStations} reloading={stationsPending}/></div> : null}
-                {kept.has("stations") ? <div className="page-slot" hidden={page !== "stations"}><StationsPage resource={stations} reload={reloadStations} reloading={stationsPending} favorites={state.data.profile.favorites} account={state.data.profile.email} onFavorite={setFavorite} standsAsked={standsAsked} stationWanted={page === "stations" ? stationWanted : null} onStationShown={stationShown}/></div> : null}
+                {kept.has("stations") ? <div className="page-slot" hidden={page !== "stations"}><StationsPage resource={stations} reload={reloadStations} reloading={stationsPending} favorites={state.data.profile.favorites} account={state.data.profile.email} onFavorite={setFavorite} standsAsked={standsAsked} stationWanted={page === "stations" ? stationWanted : null} onWantedDone={wantedDone}/></div> : null}
                 {page === "trips" ? <TripsPage data={state.data}/>
                     : page === "stats" ? <StatsPage account={state.data.profile.email}/>
                     : page === "points" ? <PointsPage data={state.data} onAutoSpend={setAutoSpend} onChanged={() => { forgetStats(); void loadDashboard(); }}/>
