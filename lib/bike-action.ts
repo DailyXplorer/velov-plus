@@ -1,4 +1,4 @@
-import { type Booking, type Outcome, bookResultSchema, unlockResultSchema } from "./models.ts";
+import { type Booking, type Outcome, RELEASE_SECONDS, bookResultSchema, unlockResultSchema } from "./models.ts";
 import { type Check, HISTORY_LAG, networkFailure, routeFailure } from "./outcome.ts";
 import type { TripCheck } from "./trip-end.ts";
 import { ACCOUNT_HEADER, accountDigest } from "./operations.ts";
@@ -25,6 +25,15 @@ export async function sendBikeAction(action: BikeAction, target: Target, send: t
   } catch (error) {
     return networkFailure(`Le serveur ne répond pas. ${MAYBE[action]}`, error, startedAt, now());
   }
+}
+
+export function releaseUntil(sentAt: number, tripListed: boolean, now = Date.now()): string | null {
+  const until = sentAt + RELEASE_SECONDS * 1_000;
+  return until > now || !tripListed ? new Date(until).toISOString() : null;
+}
+
+export function rideMessage(bikeNumber: number, tripId: string | null) {
+  return `Votre trajet avec le vélo ${bikeNumber} ${tripId === null ? "est terminé" : "a commencé"}.`;
 }
 
 export const START_SLACK = 5 * 60_000;

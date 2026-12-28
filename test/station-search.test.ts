@@ -47,6 +47,7 @@ test("a station named after the query is told apart from one that only has it in
 
 test("typing never moves the map: it receives the filtered stations, not the search results", () => {
   const page = readFileSync(new URL("../components/dashboard.tsx", import.meta.url), "utf8");
-  assert.match(page, /<StationMap stations=\{visible\}/);
+  assert.match(page, /<StationMap stations=\{pins\}/);
+  assert.match(page, /const pins = useMemo\(\(\) => pinnedStations\(visible, chosen\)/);
   assert.match(page, /const found = useMemo\(\(\) => searchStations\(visible, query\)/);
 });

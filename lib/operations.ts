@@ -16,6 +16,7 @@ export const UNSHARED = "Ce navigateur ne peut pas empêcher un double envoi dep
 const LOST = "La page a été fermée avant la réponse. L’action a peut-\u2060être abouti.";
 const COSTLY = /^(invite|book|unlock):/;
 const ACCOUNT_KEYED = /^(book|unlock|rate):[0-9a-f]{64}:/;
+const isFavorite = (key: string) => key.startsWith("favorite:");
 const unkeyed = (key: string) => ACCOUNT_KEYED.test(key) ? key.replace(/:[0-9a-f]{64}:/, ":") : null;
 
 const operationSchema = z.object({
@@ -104,17 +105,19 @@ export function createOperations(storage: () => Store | null, now: () => number 
     if (id !== undefined && entry?.status !== "sending") return { id, status: "sending", at: now(), keep: false, outcome: null, meta: {} };
     return entry;
   }
-  function busy() {
-    if (running.size) return true;
+  function busy(withFavorites = false) {
+    const holds = (key: string) => withFavorites || !isFavorite(key);
+    if ([...running.keys()].some(holds)) return true;
     const all = saved() ?? Object.fromEntries(memory);
-    return Object.values(all).some((entry) => live(entry)?.status === "sending");
+    return Object.entries(all).some(([key, entry]) => holds(key) && live(entry)?.status === "sending");
   }
 
   watchSending();
   return {
-    get, busy,
+    get,
+    busy: () => busy(),
     owns: (key: string) => running.has(key) || stored(key) !== undefined,
-    sending: () => running.size > 0,
+    sending: (key?: string | null) => key ? running.has(key) : [...running.keys()].some((sent) => !isFavorite(sent)),
     version: () => version,
     changed,
     subscribe(listener: () => void) {
@@ -127,7 +130,7 @@ export function createOperations(storage: () => Store | null, now: () => number 
       let result: "started" | Blocked;
       try {
         result = await locked((): "started" | Blocked => {
-          if (busy() || get(key)) return "busy";
+          if (busy(isFavorite(key)) || get(key)) return "busy";
           try { write(key, { id, status: "sending", at: now(), keep, outcome: null, meta }, keep); }
           catch { return "unsaved"; }
           running.set(key, id);

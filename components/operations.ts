@@ -14,9 +14,9 @@ export function useOperation(key: string | null) {
   return key ? operations.get(key) : null;
 }
 
-export function useSending() {
+export function useSending(key?: string | null) {
   useVersion();
-  return operations.sending();
+  return operations.sending(key);
 }
 
 export function useAccountKey(account: string) {

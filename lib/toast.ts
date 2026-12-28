@@ -43,3 +43,7 @@ export const toaster = createToaster();
 export function favoriteSaved(station: string, on: boolean) {
   return on ? `La station ${station} a été ajoutée à vos favoris.` : `La station ${station} a été retirée de vos favoris.`;
 }
+
+export function favoriteUnsure(station: string, on: boolean) {
+  return `Vélo’v ne répond pas. La station ${station} a peut-\u2060être été ${on ? "ajoutée à" : "retirée de"} vos favoris. Touchez son étoile pour vérifier.`;
+}

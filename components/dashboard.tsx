@@ -6,10 +6,11 @@ import { BicycleIcon, CaretRightIcon, DownloadSimpleIcon, EnvelopeSimpleIcon, ty
 import { type Dashboard, type Page, type Resource, type Station, type Trip, formatCount, formatCountSans, formatDate, formatDuration, formatName, formatPrice } from "@/lib/models";
 import { findPosition, formatDistance, haversine, reportLocationFailure, type Point } from "@/lib/geo";
 import { toaster } from "@/lib/toast";
-import { type StationFilter, matchesFilter, nearestSupplied, locateMessage, pinMetric } from "@/lib/station-filter";
+import { type StationFilter, answerLocation, chosenStation, matchesFilter, openedStation, pinMetric, pinnedStations, selectionUnder } from "@/lib/station-filter";
 import { nameMatches, searchStations } from "@/lib/station-search";
 import { Button, CardTag, CircleArrow, EmptyState, Eyebrow, FavoriteToggle, Ghost, LoadFailure, SectionHeading, SelectField, SelectSkeleton, TextButton } from "./ui";
 import { StationBikes } from "./station-bikes";
+import { topModal } from "./toast";
 import { TripSheet } from "./trip-sheet";
 import type { UserPosition } from "./station-map";
 import { AutoRenewal, AutoSpendSetting, ContactSupport, FavoriteButton, InviteFriend, ProfileCoordinates, Receipts } from "./account-actions";
@@ -84,10 +85,11 @@ function StationNumbers({ station, compact = false }: { station: Station; compac
 
 export function Overview({ data, stations, navigate, reload, reloading }: { data: Dashboard; stations: Resource<StationData>; navigate: Navigation } & Reload) {
   const [selectedStation, setSelectedStation] = useState<string | null>(null);
-  const [bikesOpen, setBikesOpen] = useState(false);
+  const [opened, setOpened] = useState<Station | null>(null);
   const phone = useIsPhone();
   const nearby = stations.kind === "ready" ? stations.data.stations : NO_STATIONS;
-  const chosen = nearby.find((station) => station.id === selectedStation) ?? (phone ? undefined : nearby.find((station) => station.number === 2002) ?? nearby[0]);
+  const chosen = chosenStation(nearby, nearby, selectedStation, !phone);
+  const bikesAt = openedStation(nearby, opened);
   const minutes = data.trips?.reduce((total, trip) => total + (trip.duration ?? 0), 0) ?? 0;
   const subscription = data.subscription === "unavailable" ? null : data.subscription;
   const map = (
@@ -103,14 +105,14 @@ export function Overview({ data, stations, navigate, reload, reloading }: { data
               <div className="station-card-heading"><strong>{chosen.name}</strong><button className="icon-button" aria-label="Voir les stations" onClick={() => navigate("stations")}><CaretRightIcon size={18} weight="light"/></button></div>
               <StationNumbers station={chosen} compact/>
               <div className="station-card-actions">
-                <Button onClick={() => setBikesOpen(true)}>Voir les vélos</Button>
+                <Button onClick={() => setOpened(chosen)}>Voir les vélos</Button>
                 <a className="button button-secondary" href={directionsTo(chosen)} target="_blank" rel="noreferrer">Itinéraire</a>
               </div>
             </div>
           ) : null}
           <MapAttribution/>
         </div>
-        {bikesOpen && chosen ? <StationBikes key={chosen.id} station={chosen} onClose={() => setBikesOpen(false)}/> : null}
+        {bikesAt ? <StationBikes key={bikesAt.id} station={bikesAt} onClose={() => setOpened(null)}/> : null}
       </div>
     </section>
   );
@@ -240,22 +242,22 @@ function StationSupply({ station, distance }: { station: Station; distance: stri
   );
 }
 
-export function StationsPage({ resource, reload, reloading, favorites: favoriteList, account, onFavorite, standsAsked = 0 }: { resource: Resource<StationData>; standsAsked?: number } & Reload & Favorites) {
+export function StationsPage({ resource, reload, reloading, favorites: favoriteList, account, onFavorite, standsAsked = 0, stationWanted = null, onStationShown }: { resource: Resource<StationData>; standsAsked?: number; stationWanted?: number | null; onStationShown?: () => void } & Reload & Favorites) {
   const phone = useIsPhone();
   const [query, setQuery] = useState("");
   const [allFound, setAllFound] = useState(false);
   const [filter, setFilter] = useState<StationFilter>("all");
   const [selected, setSelected] = useState<string | null>(null);
-  const [bikesOpen, setBikesOpen] = useState(false);
+  const [opened, setOpened] = useState<Station | null>(null);
   const [position, setPosition] = useState<UserPosition | null>(null);
   const [fit, setFit] = useState<Point[] | null>(null);
   const [locating, setLocating] = useState(false);
-  const [answered, setAnswered] = useState(standsAsked);
-  if (standsAsked !== answered) { setAnswered(standsAsked); setFilter("stands"); setQuery(""); setSelected(null); }
+  const [answered, setAnswered] = useState(0);
+  if (standsAsked !== answered) { setAnswered(standsAsked); setFilter("stands"); setQuery(""); setSelected(null); setOpened(null); }
   const stations = resource.kind === "ready" ? resource.data.stations : NO_STATIONS;
-  const latest = useRef(resource);
-  useEffect(() => { latest.current = resource; }, [resource]);
   const favorites = useMemo(() => new Set(favoriteList), [favoriteList]);
+  const latest = useRef({ resource, query, filter, favorites });
+  useEffect(() => { latest.current = { resource, query, filter, favorites }; });
   const visible = useMemo(() => stations.filter((station) => matchesFilter(station, filter, favorites))
     .sort((left, right) => rank(left, right, favorites) || (position ? distanceTo(left, position) - distanceTo(right, position) : left.name.localeCompare(right.name, "fr"))),
   [stations, filter, position, favorites]);
@@ -264,27 +266,51 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
   [visible, query, favorites]);
   const listed = found.slice(0, allFound ? MOST_FOUND : FIRST_FOUND);
   const others = Math.min(found.length, MOST_FOUND) - FIRST_FOUND;
-  const chosen = visible.find((station) => station.id === selected) ?? (phone ? undefined : visible.find((station) => station.number === 2002) ?? visible[0]);
+  const chosen = chosenStation(stations, visible, selected, !phone);
+  const pins = useMemo(() => pinnedStations(visible, chosen), [visible, chosen]);
+  const bikesAt = openedStation(stations, opened);
   const chosenDistance = chosen && position ? formatDistance(distanceTo(chosen, position)) : null;
   const directions = chosen ? directionsTo(chosen) : "";
 
-  function located(coords: GeolocationCoordinates) {
+  useEffect(() => {
+    if (stationWanted === null || !stations.length) return;
+    setFilter("all");
+    setQuery("");
+    setSelected(stations.find((station) => station.number === stationWanted)?.id ?? null);
+    onStationShown?.();
+  }, [stationWanted, stations, onStationShown]);
+
+  function changeFilter(next: StationFilter) {
+    setFilter(next);
+    setSelected(selectionUnder(next, stations, selected, favorites));
+  }
+
+  function openStation(id: string) {
+    setQuery("");
+    setSelected(id);
+  }
+
+  function openBikes(station: Station) {
+    setSelected(station.id);
+    setOpened(station);
+  }
+
+  function located(coords: GeolocationCoordinates, asked: string) {
     const here: UserPosition = { lat: coords.latitude, lon: coords.longitude, accuracy: coords.accuracy };
-    const current = latest.current;
-    const supplied = nearestSupplied(current.kind === "ready" ? current.data.stations : NO_STATIONS, here, filter, favorites);
     setPosition(here);
-    setSelected(supplied[0]?.id ?? null);
-    setFit([here, ...supplied]);
-    const message = locateMessage(current, supplied.length);
-    if (message) toaster.show(message);
     setLocating(false);
+    const answer = answerLocation(here, asked, { ...latest.current, covered: topModal() !== null });
+    if (!answer) return;
+    if (answer.supplied.length) openStation(answer.supplied[0].id);
+    setFit([here, ...answer.supplied]);
+    if (answer.message) toaster.show(answer.message);
   }
 
   function locate() {
     if (!window.isSecureContext) { toaster.show("La localisation n’est pas disponible sur cette page. Recherchez une station par son nom."); return; }
     if (!("geolocation" in navigator)) { toaster.show("Ce navigateur ne permet pas la localisation. Recherchez une station par son nom."); return; }
     setLocating(true);
-    findPosition(navigator.geolocation).then((result) => located(result.coords),
+    findPosition(navigator.geolocation).then((result) => located(result.coords, query),
       async (error: unknown) => { await reportLocationFailure(error); setLocating(false); });
   }
 
@@ -296,7 +322,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
             <input aria-label="Rechercher une station" placeholder={phone ? "Rechercher" : "Rechercher une station"} value={query} onChange={(event) => { setQuery(event.target.value); setAllFound(false); }}/>
             {query ? <button className="icon-button" aria-label="Effacer la recherche" onClick={() => setQuery("")}><XIcon size={16} weight="light"/></button> : null}
           </label>
-          <SelectField className="select-inline" label="Afficher" hideLabel value={filter} onChange={(value) => { setFilter(value); }}
+          <SelectField className="select-inline" label="Afficher" hideLabel value={filter} onChange={changeFilter}
             options={stationFilters}/>
         </div>
         <Button variant="secondary" pending={locating} onClick={locate} aria-label="Stations autour de moi" title="Autour de moi"><NavigationArrowIcon size={18} weight="light"/><span className="location-label">Autour de moi</span></Button>
@@ -305,7 +331,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
         {query && resource.kind === "ready" ? (
           <div className="stations-list" role="list" aria-label="Résultats de recherche">
             {listed.map((station) => (
-              <button className={`station-item ${chosen?.id === station.id ? "selected" : ""}`} key={station.id} onClick={() => { setSelected(station.id); setQuery(""); }}>
+              <button className={`station-item ${chosen?.id === station.id ? "selected" : ""}`} key={station.id} onClick={() => openStation(station.id)}>
                 <div className="station-item-title"><strong>{station.name}{favorites.has(station.number) ? <StarIcon className="favorite-mark" size={14} weight="fill" aria-label="Favorite"/> : null}</strong><CaretRightIcon size={16} weight="light"/></div>
                 <StationSupply station={station} distance={position ? formatDistance(distanceTo(station, position)) : null}/>
               </button>
@@ -315,10 +341,10 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
           </div>
         ) : null}
         <div className="explorer-map">
-          <StationMap stations={visible} selected={chosen?.id ?? null} onSelect={setSelected} onClear={phone ? () => setSelected(null) : undefined} userPosition={position} fit={fit} metric={pinMetric(filter)}/>
+          <StationMap stations={pins} selected={chosen?.id ?? null} onSelect={openStation} onClear={phone ? () => setSelected(null) : undefined} userPosition={position} fit={fit} metric={pinMetric(filter)}/>
           {resource.kind === "error" ? <LoadFailure failure={resource} layout="floating" pending={reloading} onRetry={reload}/> : null}
           {!query && filter !== "all" && resource.kind === "ready" && !visible.length ? (
-            <div className="filter-empty" role="status"><span>Aucune station ne correspond à ce filtre.</span><TextButton onClick={() => setFilter("all")}>Toutes les stations</TextButton></div>
+            <div className="filter-empty" role="status"><span>Aucune station ne correspond à ce filtre.</span><TextButton onClick={() => changeFilter("all")}>Toutes les stations</TextButton></div>
           ) : null}
           <div className="map-foot">
             {query ? null : chosen && phone ? (
@@ -333,7 +359,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
                   {chosenDistance ? <span className="station-distance">{chosenDistance}</span> : null}
                 </div>
                 <div className="station-sheet-actions">
-                  <Button onClick={() => setBikesOpen(true)}>Voir les vélos</Button>
+                  <Button onClick={() => openBikes(chosen)}>Voir les vélos</Button>
                   <a className="button button-secondary" href={directions} target="_blank" rel="noreferrer">Itinéraire</a>
                 </div>
               </section>
@@ -342,13 +368,13 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
                 <div className="station-card-heading"><StationTitle station={chosen} favorite={favorites.has(chosen.number)} account={account} onFavorite={onFavorite}/>{!chosen.open ? <span className="closed-station">Fermée</span> : null}</div>
                 {chosenDistance ? <p className="station-distance">{chosenDistance}</p> : null}
                 <StationNumbers station={chosen}/>
-                <Button onClick={() => setBikesOpen(true)}>Voir les vélos</Button>
+                <Button onClick={() => openBikes(chosen)}>Voir les vélos</Button>
                 <a className="button button-secondary" href={directions} target="_blank" rel="noreferrer">Itinéraire</a>
               </div>
             ) : resource.kind === "loading" && !phone ? <StationPanelGhost/> : null}
             <MapAttribution/>
           </div>
-          {bikesOpen && chosen ? <StationBikes key={chosen.id} station={chosen} onClose={() => setBikesOpen(false)}/> : null}
+          {bikesAt ? <StationBikes key={bikesAt.id} station={bikesAt} onClose={() => setOpened(null)}/> : null}
         </div>
       </div>
     </div>
@@ -357,7 +383,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
 
 function StationTitle({ station, favorite, account, onFavorite }: { station: Station; favorite: boolean } & Pick<Favorites, "account" | "onFavorite">) {
   return (
-    <div className="station-title"><h2>{station.name}</h2>{!onFavorite ? null : account ? <FavoriteButton station={station} favorite={favorite} account={account} onChanged={onFavorite}/>
+    <div className="station-title"><h2>{station.name}</h2>{!onFavorite ? null : account ? <FavoriteButton key={station.id} station={station} favorite={favorite} account={account} onChanged={onFavorite}/>
       : <FavoriteToggle favorite={favorite} onClick={() => onFavorite(station.number, !favorite)}/>}</div>
   );
 }

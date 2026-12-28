@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Station } from "../lib/models.ts";
-import { locateMessage, nearestSupplied, pinCount, pinLabel, pinMetric } from "../lib/station-filter.ts";
+import { answerLocation, chosenStation, locateMessage, nearestSupplied, openedStation, pinCount, pinLabel, pinMetric, pinnedStations, selectionUnder } from "../lib/station-filter.ts";
 import { readFileSync } from "node:fs";
 
 const here = { lat: 45.7566, lon: 4.8318 };
@@ -37,7 +37,6 @@ test("« Autour de moi » before the stations arrive says they are loading or un
   assert.equal(locateMessage({ kind: "error" }, 0), "Les stations sont momentanément indisponibles.");
   assert.equal(locateMessage({ kind: "ready" }, 0), "Aucune station ouverte ne correspond à ce filtre.");
   assert.equal(locateMessage({ kind: "ready" }, 2), null);
-  assert.match(readFileSync("components/dashboard.tsx", "utf8"), /const message = locateMessage\(current, supplied\.length\);/);
 });
 
 test("a pin shows the number its filter is about, and says so", () => {
@@ -53,4 +52,68 @@ test("hundreds of pins stay out of the keyboard order, and the zoom buttons spea
   const map = readFileSync("components/station-map.tsx", "utf8");
   assert.match(map, /title: pinLabel\(pin\.station, kind\.current\), keyboard: false/);
   assert.match(map, /zoomInTitle: "Zoomer", zoomOutTitle: "Dézoomer"/);
+});
+
+test("a station read again without bikes keeps its card, its pin and its list under the « Vélos disponibles » filter", () => {
+  const opened = station(1, 50, { mechanical: 2 });
+  const emptied = [station(1, 50), station(2, 300, { mechanical: 3 }), station(2002, 600, { mechanical: 3 })];
+  const visible = emptied.slice(1);
+  for (const always of [false, true]) assert.equal(chosenStation(emptied, visible, "1", always), emptied[0]);
+  assert.deepEqual(numbers(pinnedStations(visible, emptied[0])), [2, 2002, 1]);
+  assert.equal(pinnedStations(visible, visible[0]), visible);
+  assert.equal(openedStation(emptied, opened), emptied[0], "with its new counts");
+  assert.equal(openedStation(visible, opened), opened, "even when Vélo’v no longer lists it");
+  assert.equal(openedStation(emptied, null), null);
+});
+
+test("without a chosen station, the desktop panel shows Bellecour and the phone shows no card", () => {
+  const stations = [station(1, 50), station(2002, 600)];
+  assert.equal(chosenStation(stations, stations, null, true)?.number, 2002);
+  assert.equal(chosenStation(stations, stations.slice(0, 1), null, true)?.number, 1);
+  assert.equal(chosenStation(stations, stations, null, false), undefined);
+});
+
+test("only a change of filter drops a station that no longer matches", () => {
+  const stations = [station(1, 50, { mechanical: 2 }), station(2, 300, { stands: 3 })];
+  assert.equal(selectionUnder("available", stations, "1", new Set()), "1");
+  assert.equal(selectionUnder("available", stations, "2", new Set()), null);
+  assert.equal(selectionUnder("favorites", stations, "2", new Set([2])), "2");
+  assert.equal(selectionUnder("all", stations, null, new Set()), null);
+  const page = readFileSync("components/dashboard.tsx", "utf8");
+  assert.match(page, /const chosen = chosenStation\(stations, visible, selected, !phone\);/);
+  assert.match(page, /onChange=\{changeFilter\}/);
+  assert.match(page, /onClick=\{\(\) => changeFilter\("all"\)\}>Toutes les stations/);
+});
+
+test("the bikes shown stay those of the station that was opened, whatever becomes of the selection", () => {
+  const page = readFileSync("components/dashboard.tsx", "utf8");
+  assert.equal(page.match(/\{bikesAt \? <StationBikes key=\{bikesAt\.id\} station=\{bikesAt\} onClose=\{\(\) => setOpened\(null\)\}\/> : null\}/g)?.length, 2);
+  assert.match(page, /const bikesAt = openedStation\(stations, opened\);/);
+  assert.equal(page.match(/onClick=\{\(\) => openBikes\(chosen\)\}>Voir les vélos/g)?.length, 2);
+});
+
+test("a location that arrives under an open window changes neither the station nor the map, and says nothing", () => {
+  const stations = [station(1, 50, { mechanical: 2 }), station(2, 300, { mechanical: 1 })];
+  const now = { resource: { kind: "ready", data: { stations } } as const, query: "", filter: "all" as const, favorites: new Set<number>(), covered: false };
+  assert.deepEqual(answerLocation(here, "", now), { supplied: stations, message: null });
+  assert.equal(answerLocation(here, "", { ...now, covered: true }), null);
+  assert.equal(answerLocation(here, "", { ...now, resource: { kind: "loading" }, covered: true }), null);
+  assert.deepEqual(answerLocation(here, "", { ...now, resource: { kind: "loading" } }), { supplied: [], message: "Les stations sont en cours de chargement. Réessayez dans un instant." });
+  const page = readFileSync("components/dashboard.tsx", "utf8");
+  assert.match(page, /setPosition\(here\);\n\s*setLocating\(false\);\n\s*const answer = answerLocation\(here, asked, \{ \.\.\.latest\.current, covered: topModal\(\) !== null \}\);\n\s*if \(!answer\) return;/);
+  assert.match(page, /latest\.current = \{ resource, query, filter, favorites \};/, "the search, filter and favourites of now, not those of the tap");
+});
+
+test("« Autour de moi » during a search shows the nearest station, unless something else was typed meanwhile", () => {
+  const stations = [station(1, 50, { mechanical: 2 })];
+  const now = { resource: { kind: "ready", data: { stations } } as const, query: "perrache", filter: "all" as const, favorites: new Set<number>(), covered: false };
+  assert.deepEqual(answerLocation(here, "perrache", now), { supplied: stations, message: null });
+  assert.equal(answerLocation(here, "perrache", { ...now, query: "terreaux" }), null);
+  assert.equal(answerLocation(here, "perrache", { ...now, query: "" }), null);
+  const page = readFileSync("components/dashboard.tsx", "utf8");
+  assert.match(page, /located\(result\.coords, query\)/, "the search of the tap");
+  assert.match(page, /if \(answer\.supplied\.length\) openStation\(answer\.supplied\[0\]\.id\);/);
+  assert.match(page, /function openStation\(id: string\) \{\n\s*setQuery\(""\);\n\s*setSelected\(id\);/);
+  assert.match(page, /<StationMap [^\n]*onSelect=\{openStation\}/, "a pin does the same");
+  assert.match(page, /key=\{station\.id\} onClick=\{\(\) => openStation\(station\.id\)\}/);
 });

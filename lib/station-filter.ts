@@ -1,5 +1,5 @@
 import { haversine, type Point } from "./geo.ts";
-import type { Station } from "./models.ts";
+import type { Resource, Station } from "./models.ts";
 
 export type StationFilter = "all" | "favorites" | "available" | "electrical" | "stands";
 export type PinMetric = "bikes" | "electrical" | "stands";
@@ -31,6 +31,24 @@ export function matchesFilter(station: Station, filter: StationFilter, favorites
     && (filter !== "stands" || station.stands > 0);
 }
 
+const BELLECOUR = 2002;
+
+export function chosenStation(stations: Station[], visible: Station[], selected: string | null, always: boolean): Station | undefined {
+  return stations.find((station) => station.id === selected) ?? (always ? visible.find((station) => station.number === BELLECOUR) ?? visible[0] : undefined);
+}
+
+export function pinnedStations(visible: Station[], chosen: Station | undefined): Station[] {
+  return !chosen || visible.some((station) => station.id === chosen.id) ? visible : [...visible, chosen];
+}
+
+export function selectionUnder(filter: StationFilter, stations: Station[], selected: string | null, favorites: ReadonlySet<number>): string | null {
+  return stations.some((station) => station.id === selected && matchesFilter(station, filter, favorites)) ? selected : null;
+}
+
+export function openedStation(stations: Station[], opened: Station | null): Station | null {
+  return opened && (stations.find((station) => station.id === opened.id) ?? opened);
+}
+
 export function nearestSupplied(stations: Station[], here: Point, filter: StationFilter, favorites: ReadonlySet<number>, count = 3): Station[] {
   return stations
     .filter((station) => station.open && matchesFilter(station, filter, favorites) && (filter === "stands" ? station.stands > 0 : station.mechanical + station.electrical > 0))
@@ -42,4 +60,12 @@ export function locateMessage(resource: { kind: "loading" | "error" | "ready" },
   if (resource.kind === "loading") return "Les stations sont en cours de chargement. Réessayez dans un instant.";
   if (resource.kind === "error") return "Les stations sont momentanément indisponibles.";
   return supplied ? null : "Aucune station ouverte ne correspond à ce filtre.";
+}
+
+type Explored = { resource: Resource<{ stations: Station[] }>; query: string; filter: StationFilter; favorites: ReadonlySet<number>; covered: boolean };
+
+export function answerLocation(here: Point, asked: string, { resource, query, filter, favorites, covered }: Explored): { supplied: Station[]; message: string | null } | null {
+  if (covered || query !== asked) return null;
+  const supplied = nearestSupplied(resource.kind === "ready" ? resource.data.stations : [], here, filter, favorites);
+  return { supplied, message: locateMessage(resource, supplied.length) };
 }

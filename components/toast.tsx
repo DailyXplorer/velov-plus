@@ -11,7 +11,7 @@ function subscribeDialogs(changed: () => void) {
   return () => observer.disconnect();
 }
 
-function topModal() {
+export function topModal() {
   return [...document.querySelectorAll("dialog[open]")].findLast((dialog) => dialog.matches(":modal")) ?? null;
 }
 

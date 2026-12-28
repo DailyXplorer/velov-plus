@@ -44,6 +44,28 @@ function slowRoute() {
 const ok: Outcome = { ok: true, httpStatus: 200, transactionState: "OK", code: null, message: null, detail: null };
 const unlockBody = { stationNumber: 2002, standNumber: 12, bikeNumber: 20449 };
 
+test("a favourite being saved holds no booking or unlock, in this tab or another, and waits for them itself", async () => {
+  const storage = memoryStore();
+  const locks = sharedLocks();
+  const tab = createOperations(() => storage, () => 0, () => locks);
+  const otherTab = createOperations(() => storage, () => 0, () => locks);
+  assert.equal(await tab.begin("favorite:abc:2002", { keep: true }), "started");
+  assert.equal(tab.sending(), false, "no window waits for a star");
+  assert.equal(tab.sending("favorite:abc:2002"), true, "except its own question");
+  assert.equal(tab.busy(), false);
+  assert.equal(await tab.begin("favorite:abc:2002"), "busy");
+  assert.equal(await tab.begin("favorite:abc:2003"), "busy", "stars are saved one at a time");
+  assert.equal(await otherTab.begin("favorite:abc:2003"), "busy");
+  assert.equal(await otherTab.begin("book:abc:1", { keep: true }), "started");
+  assert.equal(await tab.begin("unlock:abc:1"), "busy", "a booking still holds an unlock");
+  await tab.finish("favorite:abc:2002", noAnswer(""));
+  assert.equal(tab.get("favorite:abc:2002")?.status, "uncertain");
+  assert.equal(await tab.begin("favorite:abc:2003"), "busy", "a star waits for the booking");
+  await otherTab.finish("book:abc:1", ok);
+  assert.equal(await tab.begin("favorite:abc:2003"), "started");
+  assert.match(readFileSync("components/account-actions.tsx", "utf8"), /const sendingHere = useSending\(operationKey\);/);
+});
+
 test("F1: an unlock in flight blocks a second send after closing and reopening the bike, any other action, and another tab", async () => {
   let clock = 0;
   const storage = memoryStore();

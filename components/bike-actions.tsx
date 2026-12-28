@@ -5,8 +5,8 @@ import { z } from "zod";
 import { BicycleIcon, ClockIcon, type Icon, LetterCirclePIcon, LockOpenIcon, TimerIcon, WarningIcon, XIcon } from "./icons";
 import { BOOKING_MINUTES, BOOKING_POINTS, RELEASE_DISTANCE, RELEASE_SECONDS, type Booking, type Outcome, type Trip, bookingSchema, formatDate } from "@/lib/models";
 import { haversine } from "@/lib/geo";
-import { NOT_APPLIED, UNVERIFIED, isUncertain } from "@/lib/outcome";
-import { bookingCheck, pollUnlock, sendBikeAction, unlockCheck } from "@/lib/bike-action";
+import { UNVERIFIED, isUncertain, refusesBike } from "@/lib/outcome";
+import { bookingCheck, pollUnlock, releaseUntil, rideMessage, sendBikeAction, unlockCheck } from "@/lib/bike-action";
 import { tripCheckSchema } from "@/lib/trip-end";
 import { ACCOUNT_HEADER, blockedMessage, runOnce, settleHeld } from "@/lib/operations";
 import { sessionGate } from "@/lib/session-gate";
@@ -97,7 +97,7 @@ function Confirm({ action, place, failure, onCancel, onClose, onConfirm, onVerif
     </>
   );
   if (failure) {
-    const sameBike = !onOther || failure.message === NOT_APPLIED || failure.code === "local.unavailable";
+    const sameBike = !onOther || !refusesBike(failure);
     return (
       <>
         <p className="bike-action-question">{action === "book" ? "La réservation n’a pas abouti" : "Le déverrouillage n’a pas abouti"}</p>
@@ -163,9 +163,9 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
     if (action === "book") toaster.confirm(`Le vélo ${place.bikeNumber} vous est réservé pendant ${BOOKING_MINUTES}\u00a0minutes à la borne ${place.standNumber}.`);
     else {
       account?.unlocked(tripId, place.bikeNumber);
-      const until = sentAt === null ? 0 : sentAt + RELEASE_SECONDS * 1_000;
-      if (until > Date.now()) account?.released({ place, until: new Date(until).toISOString() });
-      else toaster.confirm(`Votre trajet avec le vélo ${place.bikeNumber} a commencé.`);
+      const until = sentAt === null ? null : releaseUntil(sentAt, tripId !== null);
+      if (until) account?.released({ place, until });
+      else toaster.confirm(rideMessage(place.bikeNumber, tripId));
     }
     onDone();
   }
@@ -248,7 +248,7 @@ export function BookingBanner({ booking, onUnlock }: { booking: Booking; onUnloc
   );
 }
 
-export function UnlockModal({ booking, onClose }: { booking: Booking; onClose: () => void }) {
+export function UnlockModal({ booking, onClose, onOther }: { booking: Booking; onClose: () => void; onOther: () => void }) {
   const place = placeOf(booking);
   const sending = useSending();
   if (!place) return null;
@@ -258,7 +258,7 @@ export function UnlockModal({ booking, onClose }: { booking: Booking; onClose: (
         <h2 id="booking-unlock-title">Vélo {place.bikeNumber}</h2>
         <button className="icon-button" aria-label="Fermer" disabled={sending} onClick={onClose}><XIcon size={20} weight="light"/></button>
       </div>
-      <BikeActions place={place} booking={booking} initial="unlock" dialog onDone={onClose}/>
+      <BikeActions place={place} booking={booking} initial="unlock" dialog onDone={onClose} onOther={onOther}/>
     </Modal>
   );
 }
