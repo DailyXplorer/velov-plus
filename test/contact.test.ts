@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { beforeEach, afterEach, test } from "node:test";
 import { postContactMail } from "../lib/contact-mail.ts";
 import { isUncertain } from "../lib/outcome.ts";
-import { contactBodySchema, contactMessage } from "../lib/contact-models.ts";
+import { CONTACT_TRIPS, contactBodySchema, contactMessage, contactTrips } from "../lib/contact-models.ts";
 import { readJsonBody } from "../lib/auth-protocol.ts";
+import type { Trip } from "../lib/models.ts";
+import { readFileSync } from "node:fs";
 
 const originalFetch = globalThis.fetch;
 beforeEach(() => { globalThis.fetch = (() => { throw new Error("Real network forbidden"); }) as typeof fetch; });
@@ -40,6 +42,19 @@ test("mail uses one multipart POST with documented headers, fields and the selec
   assert.deepEqual([...init.body.entries()], [["complaintType", "TRIP"], ["message", "Bonjour, merci de vérifier.\n\nCode du trajet : ABC123"]]);
   const encoded = new Request("https://example.test", { method: "POST", body: init.body });
   assert.match(encoded.headers.get("Content-Type") ?? "", /^multipart\/form-data; boundary=/);
+});
+
+test("writing about an older ride keeps that ride in the list, whatever its age", () => {
+  const trips = Array.from({ length: 20 }, (_, index) => ({ id: `t-${index}`, token: `token-${index}` }) as Trip);
+  const ids = (asked: string | null) => contactTrips(trips, asked).map((trip) => trip.id);
+  assert.deepEqual(ids(null), trips.slice(0, CONTACT_TRIPS).map((trip) => trip.id));
+  assert.deepEqual(ids("t-3"), ids(null));
+  assert.deepEqual(ids("t-15"), ["t-15", ...ids(null)]);
+  assert.deepEqual(contactTrips([{ id: "t-0", token: null } as Trip], "t-0"), []);
+  assert.deepEqual(contactTrips(null, "t-0"), []);
+  const form = readFileSync("components/contact-support.tsx", "utf8");
+  assert.match(form, /const recent = contactTrips\(trips, asked\);/);
+  assert.match(form, /setAsked\(requestedTrip\);/);
 });
 
 test("mail omits all trip fields when none is selected", async () => {
