@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, mock, test } from "node:test";
-import { releaseUntil, rideAfter } from "../lib/bike-action.ts";
+import { releaseUntil, rideAfter, rideOver } from "../lib/bike-action.ts";
 import { assessBikes } from "../lib/bike-score.ts";
 import { type Trip, bikeSchema, stationTitle } from "../lib/models.ts";
 import { STALE_AFTER, isStale } from "../lib/refresh-gate.ts";
@@ -109,6 +109,17 @@ test("an answer read too late reads the trips again before it says that the dela
 test("« Le délai est dépassé » never stays over a trip that has started", () => {
   assert.match(source("components/bike-actions.tsx"), /const gone = riding && !left;\n\s+useEffect\(\(\) => \{ if \(gone\) onClose\(\); \}, \[gone, onClose\]\);/);
   assert.match(source("components/companion.tsx"), /riding=\{state\.kind === "ready" && Boolean\(state\.data\.ongoing\?\.some\(\(trip\) => trip\.bikeNumber === released\.place\.bikeNumber\)\)\}/);
+});
+
+test("the unlock window closes once the ride it announced is over", () => {
+  const release = { place: { bikeNumber: 20449 }, until: "2026-10-29T12:01:00.000Z" };
+  const trip = (bikeNumber: number, endedAt: string | null) => ({ id: "t-1", bikeNumber, startedAt: "2026-10-29T11:50:00Z", endedAt }) as Trip;
+  assert.equal(rideOver(release, trip(20449, "2026-10-29T12:15:00Z")), true);
+  assert.equal(rideOver(release, trip(20449, "2026-10-29T11:59:50Z")), false, "the ride before this unlock");
+  assert.equal(rideOver(release, trip(11111, "2026-10-29T12:15:00Z")), false);
+  assert.equal(rideOver(release, trip(20449, null)), false);
+  assert.equal(rideOver(release, null), false);
+  assert.match(source("components/companion.tsx"), /docked: \(tripId, latest\) => \{\n\s+setReleased\(\(current\) => current && rideOver\(current, latest\) \? null : current\);/);
 });
 
 test("a refused unlock from the booking banner leads to the station of the booking, where the other bikes are", () => {

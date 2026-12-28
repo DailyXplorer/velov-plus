@@ -32,6 +32,11 @@ export function releaseUntil(sentAt: number, tripListed: boolean, now = Date.now
   return until > now || !tripListed ? new Date(until).toISOString() : null;
 }
 
+export function rideOver({ place, until }: { place: { bikeNumber: number }; until: string }, trip: Trip | null): boolean {
+  if (!trip?.endedAt || trip.bikeNumber !== place.bikeNumber) return false;
+  return Date.parse(trip.endedAt) >= Date.parse(until) - RELEASE_SECONDS * 1_000;
+}
+
 export function rideMessage(bikeNumber: number, tripId: string | null) {
   return `Votre trajet avec le vélo ${bikeNumber} ${tripId === null ? "est terminé" : "a commencé"}.`;
 }

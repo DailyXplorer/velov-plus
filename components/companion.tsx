@@ -5,6 +5,7 @@ import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState
 import { z } from "zod";
 import { ArrowClockwiseIcon, BicycleIcon, CaretDownIcon, ChartIcon, HouseIcon, MapPinIcon, SignOutIcon, StarFourIcon, UserCircleIcon, WarningCircleIcon, XIcon } from "./icons";
 import { bookingSchema, dashboardSchema, type Booking, type Dashboard, type LoadError, type Page, type Trip } from "@/lib/models";
+import { rideOver } from "@/lib/bike-action";
 import { createDockWatch, greetingOf, tripCheckSchema } from "@/lib/trip-end";
 import { createRefreshGate, createRevisionLoader, createThrottle } from "@/lib/refresh-gate";
 import { sessionGate } from "@/lib/session-gate";
@@ -151,6 +152,7 @@ export function Companion({ start }: { start: StartMode }) {
         });
       },
       docked: (tripId, latest) => {
+        setReleased((current) => current && rideOver(current, latest) ? null : current);
         const stamp = session.current.stamp();
         dockedTrips.current.add(tripId);
         forgetStats();
