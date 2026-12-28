@@ -76,7 +76,7 @@ test("the countdown follows a clear answer only and starts at the send: a trip f
   const bike = source("components/bike-actions.tsx");
   assert.match(bike, /const until = sentAt === null \? null : releaseUntil\(sentAt, left\);\n\s+if \(until\) account\?\.released\(\{ place, until \}\);\n\s+else toaster\.confirm\(rideMessage\(place\.bikeNumber, tripId\)\);/);
   assert.match(bike, /if \(settled\?\.kind === "done"\) finished\(action, \{ left: true, tripId \}, null\);/);
-  assert.match(bike, /confirmed: async \(answer\) => \{ if \(action === "unlock"\) ride = await rideAfter\([^\n]*place\.bikeNumber, sentAt, \(\) => accountJson\("\/api\/trips\/current"/, "read before the unlock lets go of the page");
+  assert.match(bike, /confirmed: async \(answer\) => \{ if \(action === "unlock"\) ride = await rideAfter\([^\n]*place\.bikeNumber, sentAt, \(\) => accountJson\("\/api\/trips\/current\?history=1"/, "read before the unlock lets go of the page");
   assert.match(bike, /if \(!stamp\.live\(\)\) return;[^]*if \(outcome\.ok\) \{ finished\(action, ride, sentAt\); return; \}/);
   assert.match(bike, /const sentAt = Date\.now\(\);\n\s+let ride: Ride = \{ left: false, tripId: null \};\n\s+const outcome = await runOnce\(/);
 });

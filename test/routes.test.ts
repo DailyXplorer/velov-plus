@@ -267,6 +267,22 @@ test("a login answered with someone else’s identity token is refused", async (
   assert.equal((await attempt((nonce) => nonce)).tokens.refresh_token, "refresh");
 });
 
+test("a ride going on hides no history from the check of a second unlock, and costs no extra read to the regular one", async () => {
+  const past = `/accounts/${ACCOUNT}/trips?status=FINISHED`;
+  answers = {
+    [`/accounts/${ACCOUNT}/trips/ongoing`]: [{ id: "t-1", status: "STARTED", bikeNumber: 111, startDateTime: "2026-10-29T11:40:00" }],
+    [past]: [{ id: "t-2", status: "FINISHED", bikeNumber: 20449, startDateTime: "2026-10-29T12:00:10", endDateTime: "2026-10-29T12:01:00" }]
+  };
+  const read = async (query: string) => (await current.GET(await request(`/api/trips/current${query}`))).json();
+  const regular = await read("");
+  assert.deepEqual([regular.ongoing.length, regular.recent, reads.some((url) => url.includes(past))], [1, undefined, false]);
+  const asked = await read("?history=1");
+  assert.deepEqual([asked.ongoing.map((trip: { id: string }) => trip.id), asked.recent.map((trip: { id: string }) => trip.id)], [["t-1"], ["t-2"]]);
+  delete answers[past];
+  const failed = await read("?history=1");
+  assert.deepEqual([failed.ongoing.length, failed.recent], [1, undefined], "a history that fails never hides the ride");
+});
+
 test("the trips read after an uncertain unlock include the ones cancelled or in error", async () => {
   const past = `/accounts/${ACCOUNT}/trips?status=FINISHED&status=ERROR&status=REVERSED`;
   answers = {

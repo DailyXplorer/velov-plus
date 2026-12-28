@@ -440,7 +440,7 @@ test("each ride has its own sheet, one after the other, and none comes back once
   assert.match(actions, /if \(action === "unlock" && isUncertain\(outcome\)\) account\?\.unlocked\(null, place\.bikeNumber, sentAt\);/);
   const velov = /export async function getTripCheck[\s\S]*?\n\}/.exec(readFileSync("lib/velov.ts", "utf8"))![0];
   assert.match(velov, /if \(error instanceof VelovError && error\.code === "expired"\) throw error; return null;/);
-  assert.match(velov, /if \(!history\) return \{ ongoing: null, latest: null \};/);
+  assert.match(velov, /if \(!history\) return \{ ongoing: riding\.length \? riding : null, latest: null \};/);
 });
 
 test("a reading sent before the ride was found never ends it", async () => {

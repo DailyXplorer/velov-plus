@@ -79,7 +79,8 @@ export function unlockCheck(trips: TripCheck, bikeNumber: number, sentAt: number
   const finished = trips.recent ?? (trips.latest ? [trips.latest] : []);
   const ridden = finished.filter((trip) => riddenSince(trip, bikeNumber, sentAt));
   if (ridden.some((trip) => trip.endedAt || trip.status !== "ERROR")) return { check: "applied", tripId: null };
-  if (trips.ongoing.length || ridden.length || finished.some((trip) => riddenSince(trip, null, sentAt))) return { check: "unknown", tripId: null };
+  const unread = trips.ongoing.length > 0 && !trips.recent;
+  if (unread || trips.ongoing.some((trip) => trip.bikeNumber === null) || ridden.length || finished.some((trip) => riddenSince(trip, null, sentAt))) return { check: "unknown", tripId: null };
   return { check: "unchanged", tripId: null };
 }
 

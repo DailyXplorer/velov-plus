@@ -215,7 +215,7 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
     let ride: Ride = { left: false, tripId: null };
     const outcome = await runOnce(operations, key, () => sendBikeAction(action, { ...place, account: account?.email ?? null, second: invited }), {
       keep: true, meta: { stationNumber: place.stationNumber, standNumber: place.standNumber, bikeNumber: place.bikeNumber, sentAt },
-      confirmed: async (answer) => { if (action === "unlock") ride = await rideAfter("ongoing" in answer ? answer.ongoing ?? null : null, place.bikeNumber, sentAt, () => accountJson("/api/trips/current", tripCheckSchema, "", { [ACCOUNT_HEADER]: digest })); }
+      confirmed: async (answer) => { if (action === "unlock") ride = await rideAfter("ongoing" in answer ? answer.ongoing ?? null : null, place.bikeNumber, sentAt, () => accountJson("/api/trips/current?history=1", tripCheckSchema, "", { [ACCOUNT_HEADER]: digest })); }
     });
     if (!stamp.live()) return;
     if (typeof outcome === "string") { setNotice(blockedMessage(outcome, operations.get(key) !== null)); return; }
@@ -241,7 +241,7 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
     const settled = await settleHeld(operations, key, async (held) => {
       const bikeNumber = Number(held.meta.bikeNumber ?? place.bikeNumber);
       const sentAt = Number(held.meta.sentAt ?? held.at);
-      const trips = () => accountJson("/api/trips/current", tripCheckSchema, "", sender);
+      const trips = () => accountJson("/api/trips/current?history=1", tripCheckSchema, "", sender);
       if (action === "book") return readBookingCheck(bikeNumber, sentAt, () => accountJson("/api/bookings", z.array(bookingSchema), "", sender), trips);
       const found = unlockCheck(await trips(), bikeNumber, sentAt);
       tripId = found.tripId;

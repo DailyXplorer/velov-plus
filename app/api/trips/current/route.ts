@@ -11,6 +11,6 @@ export async function GET(request: NextRequest) {
     session = await getSession(request);
     if (!session) return jsonResponse({ error: "Connectez-vous pour retrouver votre compte.", code: "expired" }, null, 401);
     if (await readsOtherAccount(request, session)) return jsonResponse({ error: ACCOUNT_CHANGED, code: "local.account.changed" }, session, 409);
-    return jsonResponse(await getTripCheck(session), session);
+    return jsonResponse(await getTripCheck(session, request.nextUrl.searchParams.get("history") === "1"), session);
   } catch (error) { return errorResponse(error, session); }
 }

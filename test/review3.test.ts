@@ -231,7 +231,7 @@ test("every account read carries the session signal, so a logout aborts it befor
   assert.ok(getJson.indexOf("if (signal?.aborted)") >= 0 && getJson.indexOf("if (signal?.aborted)") < getJson.indexOf("await fetch(url"), "an aborted stamp sends nothing");
   assert.match(source("components/stats.tsx"), /accountJson\(cache\.path\(\), statsSchema, unavailable, \{ \[ACCOUNT_HEADER\]: await accountDigest\(account\) \}\)/);
   assert.match(source("components/bike-actions.tsx"), /\(\) => accountJson\("\/api\/bookings"/);
-  assert.match(source("components/bike-actions.tsx"), /\(\) => accountJson\("\/api\/trips\/current"/);
+  assert.match(source("components/bike-actions.tsx"), /\(\) => accountJson\("\/api\/trips\/current\?history=1"/);
   assert.match(source("components/invite-friend.tsx"), /await accountJson\(`\/api\/account\/rewards/);
 });
 

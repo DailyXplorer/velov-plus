@@ -113,7 +113,11 @@ test("F3: an uncertain unlock stays held until the trips prove it, then the targ
   assert.deepEqual(unlockCheck({ ongoing: [trip("t-1", 20449, "2026-10-29T12:00:05Z")], latest: null }, 20449, at), { check: "applied", tripId: "t-1" });
   assert.deepEqual(unlockCheck({ ongoing: [], latest: trip("t-2", 20449, "2026-10-29T12:00:05Z") }, 20449, at), { check: "applied", tripId: null }, "a short ride already docked");
   assert.deepEqual(unlockCheck({ ongoing: [], latest: trip("t-0", 20449, "2026-10-20T08:00:00Z") }, 20449, at), { check: "unchanged", tripId: null }, "an older ride on the same bike proves nothing");
-  for (const bikeNumber of [111, null]) assert.deepEqual(unlockCheck({ ongoing: [trip("t-3", bikeNumber, "2026-10-29T12:00:05Z")], latest: null }, 20449, at), { check: "unknown", tripId: null }, "the history is not read while a ride goes on");
+  for (const bikeNumber of [111, null]) assert.deepEqual(unlockCheck({ ongoing: [trip("t-3", bikeNumber, "2026-10-29T12:00:05Z")], latest: null }, 20449, at), { check: "unknown", tripId: null }, "the history was not read while a ride goes on");
+  const other = trip("t-3", 111, "2026-10-29T11:40:00Z");
+  assert.equal(unlockCheck({ ongoing: [other], latest: null, recent: [] }, 20449, at).check, "unchanged", "a first ride on another bike hides nothing once the history is read");
+  assert.equal(unlockCheck({ ongoing: [{ ...other, bikeNumber: null }], latest: null, recent: [] }, 20449, at).check, "unknown", "a ride without its bike number may be this one");
+  assert.equal(unlockCheck({ ongoing: [other], latest: null, recent: [trip("t-4", 20449, "2026-10-29T12:00:05Z")] }, 20449, at).check, "applied", "the second bike is already back");
   assert.deepEqual(unlockCheck({ ongoing: null, latest: null }, 20449, at), { check: "unknown", tripId: null });
   const recent = createOperations(() => storage, () => at + HISTORY_LAG - 1, () => locks);
   assert.equal((await settleHeld(recent, "unlock:20449", async () => "unchanged", () => at + HISTORY_LAG - 1))?.kind, "uncertain", "no trip yet, but still inside the dock window");
@@ -168,7 +172,7 @@ test("F3: an uncertain booking is settled by the bookings list", () => {
   assert.equal(bookingCheck([booking(null)], 20449, sentAt, soon), "unknown");
   assert.equal(bookingCheck(null, 20449, sentAt, soon), "unknown");
   const bike = source("components/bike-actions.tsx");
-  assert.match(bike, /const trips = \(\) => accountJson\("\/api\/trips\/current", tripCheckSchema, "", sender\);/);
+  assert.match(bike, /const trips = \(\) => accountJson\("\/api\/trips\/current\?history=1", tripCheckSchema, "", sender\);/);
   assert.match(bike, /readBookingCheck\(bikeNumber, sentAt, \(\) => accountJson\("\/api\/bookings", z\.array\(bookingSchema\), "", sender\), trips\)/);
   assert.match(bike, /unlockCheck\(await trips\(\), bikeNumber, sentAt\)/);
   assert.match(bike, /const sentAt = Number\(held\.meta\.sentAt \?\? held\.at\);/);
@@ -412,7 +416,7 @@ test("F1/F3: booking and unlock are tracked in the shared store or not sent at a
 test("F3: a failed trip history read is unknown, never proof that the unlock did nothing", async () => {
   const velov = source("lib/velov.ts");
   assert.match(velov, /trips\(`trips\?\$\{PAST_TRIPS\}`\)\.catch\(\(\) => null\)/);
-  assert.match(velov, /if \(!history\) return \{ ongoing: null, latest: null \};/);
+  assert.match(velov, /if \(!history\) return \{ ongoing: riding\.length \? riding : null, latest: null \};/);
   assert.doesNotMatch(/export async function getTripCheck[\s\S]*?\n\}/.exec(velov)![0], /\.catch\(\(\) => \[\]\)/);
   const at = Date.parse("2026-10-29T12:00:00Z");
   const storage = memoryStore();

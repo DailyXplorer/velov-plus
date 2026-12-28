@@ -197,18 +197,16 @@ export async function unlockBike(session: Session, body: UnlockBody): Promise<Un
   return { ...outcome, ongoing: ongoing?.map((trip) => normalizeTrip(trip, stations)) ?? null };
 }
 
-export async function getTripCheck(session: Session): Promise<TripCheck> {
+export async function getTripCheck(session: Session, historyToo = false): Promise<TripCheck> {
   const account = `/accounts/${await accountIdOf(session)}`;
   const trips = (path: string) => read(`${account}/${path}`, z.array(rawTrip), session, "application/vnd.trip.v6+json");
   const ongoing = await trips("trips/ongoing").catch((error) => { if (error instanceof VelovError && error.code === "expired") throw error; return null; });
-  if (ongoing === null || ongoing.length) {
-    const stations = ongoing?.length ? await stationsByNumber() : new Map<number, Station>();
-    return { ongoing: ongoing?.map((trip) => normalizeTrip(trip, stations)) ?? null, latest: null };
-  }
-  const [history, stations] = await Promise.all([trips(`trips?${PAST_TRIPS}`).catch(() => null), stationsByNumber()]);
-  if (!history) return { ongoing: null, latest: null };
+  if (ongoing === null) return { ongoing: null, latest: null };
+  const [history, stations] = await Promise.all([ongoing.length && !historyToo ? null : trips(`trips?${PAST_TRIPS}`).catch(() => null), stationsByNumber()]);
+  const riding = ongoing.map((trip) => normalizeTrip(trip, stations));
+  if (!history) return { ongoing: riding.length ? riding : null, latest: null };
   const finished = history.map((trip) => normalizeTrip(trip, stations)).sort((left, right) => (right.endedAt ?? right.startedAt ?? "").localeCompare(left.endedAt ?? left.startedAt ?? ""));
-  return { ongoing: [], latest: latestFinished(finished), recent: finished.slice(0, RECENT_TRIPS) };
+  return { ongoing: riding, latest: latestFinished(finished), recent: finished.slice(0, RECENT_TRIPS) };
 }
 
 export async function rateTrip(session: Session, tripId: string, body: RateBody): Promise<Outcome> {

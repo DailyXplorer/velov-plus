@@ -129,7 +129,7 @@ test("checking an uncertain bike action reads only the account that sent it", as
   }
   const verify = /async function verify\([\s\S]*?\n  \}/.exec(readFileSync("components/bike-actions.tsx", "utf8"))?.[0] ?? "";
   assert.match(verify, /accountJson\("\/api\/bookings", z\.array\(bookingSchema\), "", sender\)/);
-  assert.match(verify, /accountJson\("\/api\/trips\/current", tripCheckSchema, "", sender\)/);
+  assert.match(verify, /accountJson\("\/api\/trips\/current\?history=1", tripCheckSchema, "", sender\)/);
   assert.match(verify, /const sender = \{ \[ACCOUNT_HEADER\]: digest \}/);
 });
 
