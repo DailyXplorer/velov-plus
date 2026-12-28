@@ -98,7 +98,7 @@ test("an answer read too late reads the trips again before it says that the dela
   const read = (ongoing: Trip[] | null, latest: Trip | null = null) => async () => ({ ongoing, latest });
   const unread = async () => { throw new Error("read"); };
   assert.deepEqual(await rideAfter([trip("t-1", 20449)], 20449, sent, unread, late), { left: true, tripId: "t-1" });
-  assert.deepEqual(await rideAfter([], 20449, sent, unread, () => sent + 12_000), { left: false, tripId: null }, "in time, the countdown opens at once");
+  assert.deepEqual(await rideAfter([], 20449, sent, read([trip("t-1", 20449)]), () => sent + 59_000), { left: false, tripId: null }, "in time, the countdown opens at once, without another reading");
   assert.deepEqual(await rideAfter([], 20449, sent, read([trip("t-1", 20449)]), late), { left: true, tripId: "t-1" }, "the list came with the answer, before the bike left");
   assert.deepEqual(await rideAfter([], 20449, sent, read([], trip("t-1", 20449, { endedAt: "2026-10-29T12:03:00Z" })), late), { left: true, tripId: null }, "the ride is already over");
   assert.deepEqual(await rideAfter([], 20449, sent, read([], trip("t-0", 20449, { startedAt: "2026-10-29T11:56:00Z", endedAt: "2026-10-29T11:59:00Z" })), late), { left: false, tripId: null }, "a ride that ended before the unlock proves nothing");
