@@ -85,6 +85,13 @@ test("only a second bike asks the server for another plan", async () => {
   }
 });
 
+test("after a refusal the screen says what the next try would use, and a pass that cannot be used sends nothing", () => {
+  const actions = readFileSync("components/bike-actions.tsx", "utf8");
+  assert.match(actions, /: pass && canConfirm\(pass\) && !second\.loading \? <p className="bike-action-note bike-action-warning">\{passNote\(pass\)\}<\/p> : null\}/, "the points or the invitation are announced next to the error too");
+  assert.match(actions, /if \(invited && !canConfirm\(pass\)\) return;\n\s+if \(invited\) \{\n\s+const prepared = await second\.prepare\(pass\);/);
+  assert.match(actions, /setFailure\(prepared\.failure\); void second\.load\(\);/, "the price and the invitations are read again");
+});
+
 test("a session renewed while the invitation is read or used leaves a way to try again", () => {
   const ride = readFileSync("components/second-ride.ts", "utf8");
   assert.match(ride, /if \(live\(\) && error instanceof ApiError && error\.status === 401\) await recheck\(\);\n\s+if \(!live\(\)\) return;\n\s+setStatus\(null\);\n\s+setFailed\(true\);/);

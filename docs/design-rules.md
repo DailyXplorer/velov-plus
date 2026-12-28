@@ -127,7 +127,7 @@ One compact banner on solid red (`RedBanner`, `OnRedPill`). The clock icon sits 
 
 The ongoing trip uses the same banner at the top of every page: the bike icon in the white-ring circle, the elapsed time (« 06:00 », « 1:06:00 » from one hour), « Trajet en cours » with « Vélo pris à HH:MM à <station> » under it, then « Trouver une place », which opens the Stations map filtered on free places, and « 15 minutes de plus ». Its `aria-label` is « Trajet en cours depuis N min ». On phone the buttons take a second row, at equal widths and without their icon when there are two.
 
-With two trips, each has its own banner, titled « Trajet avec le vélo N ». Unlocking a second bike adds one sentence to the usual confirmation (« Vous avez déjà un trajet en cours : ce vélo utilisera votre invitation. »), and nothing on the button. When no invitation is possible, one short screen replaces the question (« Il vous manque N points pour prendre un second vélo. ») with « Fermer ».
+With two trips, each has its own banner, titled « Trajet avec le vélo N ». Unlocking a second bike adds one sentence to the usual confirmation (« Vous avez déjà un trajet en cours : ce vélo utilisera votre invitation. »), and nothing on the button. After a refusal, that sentence stays under the error with the price read again, so « Réessayer » never spends points the screen did not name. When no invitation is possible, one short screen replaces the question (« Il vous manque N points pour prendre un second vélo. ») with « Fermer ».
 
 ## Maps
 

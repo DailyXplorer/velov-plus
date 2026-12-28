@@ -202,12 +202,13 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
     const stamp = sessionGate.stamp();
     if (action === "unlock" && second.failed) { void second.load(); return; }
     const invited = action === "unlock" && pass !== null;
+    if (invited && !canConfirm(pass)) return;
     if (invited) {
       const prepared = await second.prepare(pass);
       if (!stamp.live()) return;
       if (!prepared.ready) {
         setNotice(prepared.notice);
-        if (prepared.failure && !isUncertain(prepared.failure)) setFailure(prepared.failure);
+        if (prepared.failure && !isUncertain(prepared.failure)) { setFailure(prepared.failure); void second.load(); }
         return;
       }
     }
@@ -270,7 +271,7 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
       ) : stopped ? <SecondRideStop second={second} onClose={onDone}/> : (
         <Confirm action={step.action} place={place} failure={failure} uncertain={held?.operation.status === "uncertain"} sending={step.kind === "sending" || second.working} waiting={second.loading} checking={checking} onVerify={() => void verify(step.action)} onOther={onOther} onCancel={() => { setFailure(null); setNotice(null); setStep({ kind: "start" }); }} onClose={onDone} onConfirm={() => void send(step.action)}>
           {notice ? <p className="form-error" role="alert">{notice}</p> : !failure && second.loading ? <p className="bike-action-note"><Ghost>Vous avez déjà un trajet en cours : ce vélo utilisera votre invitation.</Ghost></p>
-            : !failure && pass ? <p className="bike-action-note bike-action-warning">{passNote(pass)}</p> : null}
+            : pass && canConfirm(pass) && !second.loading ? <p className="bike-action-note bike-action-warning">{passNote(pass)}</p> : null}
         </Confirm>
       )}
     </section>
