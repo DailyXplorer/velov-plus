@@ -228,3 +228,9 @@ test("a cancelled ride is left out of the totals, on the overview as in the stat
   assert.match(overview, /const trips = data\.trips && countedTrips\(data\.trips\);\n\s+const minutes = trips\?\.reduce/);
   assert.match(overview, /\{trips \? formatCount\(trips\.length\) : "—"\}/);
 });
+
+test("a refresh that fails keeps the figures already read on screen", () => {
+  const page = readFileSync(new URL("../components/stats.tsx", import.meta.url), "utf8");
+  assert.match(page, /if \(!shown\.current\) setFailure\(failed\);\n\s+else toaster\.show\(/);
+  assert.match(page, /if \(stats\) return <StatsView stats=\{stats\}\/>;\n\s+if \(failure\) return <LoadFailure/);
+});

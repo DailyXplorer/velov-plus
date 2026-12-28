@@ -56,6 +56,27 @@ test("statistics asked for another account are refused before anything is read",
   assert.deepEqual(reads, []);
 });
 
+test("statistics asked again after a ride never join a read started before it", async () => {
+  const answered = globalThis.fetch;
+  let started = 0, release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    if (String(input instanceof Request ? input.url : input).includes("/trips?")) { started += 1; await held; }
+    return answered(input);
+  }) as typeof fetch;
+  const first = stats.GET(await request("/api/stats"));
+  const joined = stats.GET(await request("/api/stats"));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const alone = started;
+  const later = stats.GET(await request("/api/stats?after=5000"));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const both = started;
+  release();
+  await Promise.all([first, joined, later]);
+  assert.ok(alone > 0);
+  assert.equal(both, alone * 2);
+});
+
 test("a receipt asked for another account is refused before anything is sent", async () => {
   const response = await receipts.POST(await request("/api/account/receipts", { method: "POST", body: { subscriptionId: "sub-1", periodId: "period-1" }, account: "other@example.com" }));
   assert.equal(response.status, 409);
