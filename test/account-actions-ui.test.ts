@@ -145,6 +145,13 @@ test("F2: the invite state lives in the store, Obtenir un code keeps it, and a r
   assert.doesNotMatch(invite, /readDashboard|rewards\.balance/);
 });
 
+test("a code received by another page or tab is shown before anything can be paid again", () => {
+  const invite = source("components/invite-friend.tsx");
+  assert.match(invite, /async \(\): Promise<PromoResult> => \{\n\s+const received = receivedElsewhere\(storageKey\);\n\s+if \(received\) return received;\n[\s\S]*?await fetch\("\/api\/account\/promocode"/);
+  assert.match(invite, /if \(!idle \|\| !storageKey\) return;\n\s+const received = receivedElsewhere\(storageKey\);[\s\S]*?\}, \[idle, storageKey\]\);/);
+  assert.equal(invite.match(/fetch\("\/api\/account\/promocode"/g)?.length, 1);
+});
+
 test("confirmation titles keep a non-breaking space before the question mark", () => {
   assert.match(source("components/invite-friend.tsx"), /<h2 id=\{titleId\}>\{shown\?\.ok \? "Votre code" : "Obtenir un code\u00a0\?"\}<\/h2>/);
   assert.match(source("components/invite-friend.tsx"), /\{shown\?\.ok \? null : <p>\{costText\} points sont débités/);

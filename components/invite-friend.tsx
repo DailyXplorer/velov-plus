@@ -3,7 +3,7 @@
 import { useEffect, useId, useState } from "react";
 import { CopyIcon, TicketIcon, XIcon } from "./icons";
 import { promoResultSchema, type PromoResult } from "@/lib/promo-models";
-import { preparePromoStorage, promoStorageKey, readPromoCodes, savePromoCode, type SavedPromo } from "@/lib/promo-storage";
+import { preparePromoStorage, promoStorageKey, readPromoCodes, savePromoCode, unseenPromo, type SavedPromo } from "@/lib/promo-storage";
 import { formatCountSans } from "@/lib/models";
 import { UNCERTAIN, isUncertain, networkFailure, routeFailure } from "@/lib/outcome";
 import { toaster } from "@/lib/toast";
@@ -39,6 +39,25 @@ export function InviteFriend({ cost, balance, account, onChanged }: { onChanged:
     return () => { active = false; };
   }, [account]);
 
+  const idle = operation === null;
+  useEffect(() => {
+    if (!idle || !storageKey) return;
+    const received = receivedElsewhere(storageKey);
+    if (!received) return;
+    setOutcome(received);
+    if (!asking) onChanged();
+  }, [idle, storageKey]);
+
+  function receivedElsewhere(key: string): PromoResult | null {
+    try {
+      const saved = readPromoCodes(localStorage, key);
+      const unseen = unseenPromo(codes, saved);
+      if (!unseen) return null;
+      setCodes(saved);
+      return { ok: true, httpStatus: 200, transactionState: null, code: null, message: null, detail: null, promoCode: unseen.code };
+    } catch { return null; }
+  }
+
   async function confirm() {
     if (cost === null || !storageKey || !operationKey || !digest) return;
     try { preparePromoStorage(localStorage, storageKey); }
@@ -48,6 +67,8 @@ export function InviteFriend({ cost, balance, account, onChanged }: { onChanged:
     setVerification(null);
     const stamp = sessionGate.stamp();
     const result = await runOnce(operations, operationKey, async (): Promise<PromoResult> => {
+      const received = receivedElsewhere(storageKey);
+      if (received) return received;
       const startedAt = Date.now();
       try {
         const response = await fetch("/api/account/promocode", { method: "POST", headers: { "Content-Type": "application/json", [ACCOUNT_HEADER]: digest }, body: JSON.stringify({ expectedCost: cost }), signal: AbortSignal.timeout(40_000) });
