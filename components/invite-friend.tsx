@@ -7,7 +7,7 @@ import { preparePromoStorage, promoStorageKey, readPromoCodes, savePromoCode, un
 import { formatCountSans } from "@/lib/models";
 import { UNCERTAIN, isUncertain, networkFailure, routeFailure } from "@/lib/outcome";
 import { toaster } from "@/lib/toast";
-import { ACCOUNT_HEADER, DEBIT_SLACK, type Verification, blockedMessage, inviteDebit, retryVerified, rewardsHistorySchema, runOnce, verificationOf } from "@/lib/operations";
+import { ACCOUNT_HEADER, DEBIT_SLACK, type Verification, blockedMessage, inviteDebit, inviteSentAt, retryVerified, rewardsHistorySchema, runOnce, verificationOf } from "@/lib/operations";
 import { accountJson } from "./get-json";
 import { sessionGate } from "@/lib/session-gate";
 import { operations, useAccountKey, useOperation, useSending } from "./operations";
@@ -85,7 +85,7 @@ export function InviteFriend({ cost, balance, account, onChanged }: { onChanged:
       } catch (error) {
         return { ...networkFailure("Vélo’v ne répond pas. Vos points ont peut-\u2060être été débités.", error, startedAt), promoCode: null };
       }
-    }, { keep: true, meta: { cost, balance: balance ?? -1 } });
+    }, { keep: true, meta: { cost, balance: balance ?? -1, sentAt: Date.now() } });
     if (!stamp.live()) return;
     if (typeof result === "string") { const message = blockedMessage(result, operations.get(operationKey) !== null); if (message) setWarning(message); return; }
     setOutcome({ promoCode: null, ...result });
@@ -94,10 +94,11 @@ export function InviteFriend({ cost, balance, account, onChanged }: { onChanged:
   async function verify() {
     if (!operation || operation.status !== "uncertain" || !operationKey || !digest) return;
     const held = operation;
+    const sentAt = inviteSentAt(held);
     setVerification({ id: held.id, kind: "checking" });
     try {
-      const history = await accountJson(`/api/account/rewards?since=${held.at - DEBIT_SLACK}`, rewardsHistorySchema, "Votre historique de points n’a pas pu être lu.", { [ACCOUNT_HEADER]: digest });
-      const check = inviteDebit({ at: held.at, cost: Number(held.meta.cost) }, history, Date.now());
+      const history = await accountJson(`/api/account/rewards?since=${sentAt - DEBIT_SLACK}`, rewardsHistorySchema, "Votre historique de points n’a pas pu être lu.", { [ACCOUNT_HEADER]: digest });
+      const check = inviteDebit({ sentAt, at: held.at, cost: Number(held.meta.cost) }, history, Date.now());
       if (check === "debited") await operations.clear(operationKey, held.id);
       setVerification({ id: held.id, kind: check });
     } catch {

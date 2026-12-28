@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, mock, test } from "node:test";
-import { ACTION_TIMEOUT, CONFIRMED_LIMIT, OPERATIONS_KEY, SENDING_LIMIT, type Locks, accountDigest, createOperations, historySince, inviteDebit, runOnce, settleHeld } from "../lib/operations.ts";
+import { ACTION_TIMEOUT, CONFIRMED_LIMIT, OPERATIONS_KEY, SENDING_LIMIT, type Locks, accountDigest, createOperations, historySince, inviteDebit, inviteSentAt, runOnce, settleHeld } from "../lib/operations.ts";
 import { type Outcome, outcomeSchema } from "../lib/models.ts";
 import { profileMeta, storedProfileCheck } from "../lib/checks.ts";
 import { HISTORY_LAG, isUncertain, noAnswer, routeFailure } from "../lib/outcome.ts";
@@ -243,7 +243,7 @@ test("F2: a page closed during the invite leaves it uncertain, never forgotten; 
 
 test("F2: a net balance never proves the invite was not debited; only a complete history since the request does", () => {
   const at = Date.parse("2026-10-29T12:00:00Z");
-  const before = { at, cost: 50 };
+  const before = { sentAt: at, at, cost: 50 };
   const later = at + 10 * 60_000;
   const complete = (movements: { date: string | null; amount: number }[]) => ({ complete: true, movements });
   assert.equal(inviteDebit(before, complete([{ date: "2026-10-29T12:00:03Z", amount: -50 }]), later), "debited");
@@ -256,6 +256,26 @@ test("F2: a net balance never proves the invite was not debited; only a complete
   assert.equal(inviteDebit(before, complete([]), at + HISTORY_LAG - 1), "unknown", "the rewards history may still lag");
   assert.equal(inviteDebit(before, complete([]), at + HISTORY_LAG), "not-debited");
   assert.equal(inviteDebit(before, complete([{ date: "2026-10-29T12:01:00Z", amount: -10 }]), at + HISTORY_LAG), "not-debited", "another debit is not the invite");
+});
+
+test("an invite answered after a long sleep is checked from the moment it was sent", async () => {
+  const sentAt = Date.parse("2026-10-29T12:00:00Z");
+  let clock = sentAt;
+  const storage = memoryStore();
+  const operations = createOperations(() => storage, () => clock, () => sharedLocks());
+  const key = "invite:abc";
+  await runOnce(operations, key, async () => { clock += 20 * 60_000; return { ok: false, httpStatus: 0, transactionState: null, code: "network", message: "perdue", detail: null }; }, { keep: true, meta: { cost: 200, sentAt } });
+  const held = operations.get(key)!;
+  assert.equal(held.at, sentAt + 20 * 60_000);
+  assert.equal(inviteSentAt(held), sentAt);
+  const before = { sentAt: inviteSentAt(held), at: held.at, cost: 200 };
+  const debited = { complete: true, movements: [{ date: "2026-10-29T12:00:02Z", amount: -200 }] };
+  assert.equal(inviteDebit(before, debited, held.at + HISTORY_LAG), "debited");
+  const none = { complete: true, movements: [] };
+  assert.equal(inviteDebit(before, none, held.at + HISTORY_LAG - 1), "unknown", "the lag still runs from the answer, the request may have left on waking");
+  assert.equal(inviteDebit(before, none, held.at + HISTORY_LAG), "not-debited");
+  assert.equal(inviteSentAt({ ...held, meta: { cost: 200 } }), held.at, "an operation kept by an older version has no send time");
+  assert.equal(inviteSentAt({ ...held, meta: { cost: 200, sentAt: held.at + 60_000 } }), held.at, "a clock set back never narrows the search");
 });
 
 test("F4: contact and extra-time states are kept per account and per trip, independently of any dialog", async () => {

@@ -243,8 +243,13 @@ export async function historySince(fetchPage: (page: number) => Promise<{ last: 
   return { complete: false, movements };
 }
 
-export function inviteDebit(before: { at: number; cost: number }, history: RewardsHistory, now: number): DebitCheck {
-  const since = before.at - DEBIT_SLACK;
+export function inviteSentAt(held: Operation): number {
+  const sentAt = Number(held.meta.sentAt);
+  return Number.isSafeInteger(sentAt) && sentAt > 0 ? Math.min(sentAt, held.at) : held.at;
+}
+
+export function inviteDebit(before: { sentAt: number; at: number; cost: number }, history: RewardsHistory, now: number): DebitCheck {
+  const since = before.sentAt - DEBIT_SLACK;
   const debits = history.movements.filter(({ amount }) => amount === -before.cost);
   if (debits.some(({ date }) => date !== null && date.length > 10 && Date.parse(date) >= since)) return "debited";
   if (now - before.at < HISTORY_LAG || !history.complete) return "unknown";
