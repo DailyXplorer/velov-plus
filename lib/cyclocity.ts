@@ -19,7 +19,7 @@ export const rawTrip = z.object({
   id: z.string(), status: z.string().optional(), startDateTime: date, endDateTime: date,
   startStation: scalar, endStation: scalar, startStationName: date, endStationName: date,
   startStand: lenient(z.number()), endStand: lenient(z.number()),
-  bikeNumber: z.number().nullish(), bikeType: z.number().nullish(), duration: z.number().nullish(),
+  subscriptionId: lenient(z.string()), bikeNumber: z.number().nullish(), bikeType: z.number().nullish(), duration: z.number().nullish(),
   price: lenient(z.number()), discount: lenient(z.number()), reducedPrice: lenient(z.number()),
   rewardsEarned: lenient(z.number()), rewardsSpent: lenient(z.number()),
   litigious: lenient(z.boolean()), isRated: lenient(z.boolean()), token: lenient(z.string()), origin: lenient(z.number())
@@ -107,6 +107,7 @@ export const MAYBE_SENT = {
   via: "Vélo’v ne répond pas. Les 15 minutes ont peut-\u2060être été ajoutées.",
   contact: "Vélo’v ne répond pas. Votre message a peut-\u2060être déjà été envoyé.",
   invite: "Vélo’v ne répond pas. Vos points ont peut-\u2060être été débités.",
+  ticket: "Vélo’v ne répond pas. Votre invitation a peut-\u2060être été utilisée.",
   rating: "Vélo’v ne répond pas. La note a peut-\u2060être été enregistrée."
 };
 const releaseFailed = "Le déverrouillage n’a pas abouti.";
@@ -126,7 +127,7 @@ export function refusal(code: string, message: string): Outcome {
   return { ok: false, httpStatus: 0, transactionState: null, code, message, detail: null };
 }
 
-async function answer(response: Response) {
+export async function answer(response: Response) {
   const text = await response.text().catch(() => "");
   let value: unknown = null;
   try { value = JSON.parse(text); } catch {}
@@ -189,7 +190,10 @@ export async function postBooking({ accountId, body, token, identity }: { accoun
 export type Auth = { accountId: string; token: string; identity: string };
 const accountCodes: Record<string, string> = {
   "accounts.exception.validation.failed": "Vélo’v a refusé ces coordonnées : vérifiez le numéro de téléphone et l’adresse.",
-  "accounts.exception.notacceptable.account.phone.invalid": "Ce numéro de téléphone n’est pas valide."
+  "accounts.exception.notacceptable.account.phone.invalid": "Ce numéro de téléphone n’est pas valide.",
+  "rewards.exception.insufficient.rewards": "Votre solde de points ne suffit pas.",
+  "rewards.exception.locked.account": "Votre compte Vélo’v doit être actif pour obtenir une invitation.",
+  "rewards.exception.no.valid.subscription": "Vous devez avoir un abonnement en cours de validité pour obtenir une invitation."
 };
 
 export type Answer = { status: number; text: string; value: unknown };

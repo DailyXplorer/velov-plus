@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Station } from "./models.ts";
 import { haversine, type Point } from "./geo.ts";
 
-export const viaBodySchema = z.object({ stationNumber: z.number().int().positive().safe() }).strict();
+export const viaBodySchema = z.object({ stationNumber: z.number().int().positive().safe(), tripId: z.string().min(1).max(200).optional() }).strict();
 export type ViaBody = z.infer<typeof viaBodySchema>;
 
 export function fullStations(stations: Station[], query: string, position: Point | null) {

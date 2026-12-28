@@ -195,7 +195,7 @@ test("network: a failed request keeps the browser error name and the elapsed tim
   const outcome = await sendBikeAction("unlock", { stationNumber: 1001, standNumber: 3, bikeNumber: 42 }, send, () => clock);
   assert.equal(outcome.detail, "Délai dépassé après 30 s · TimeoutError");
   assert.equal(isUncertain(outcome), true);
-  for (const file of ["components/invite-friend.tsx", "components/contact-support.tsx", "components/via-action.tsx", "components/auto-renewal.tsx", "components/account-actions.tsx"]) {
+  for (const file of ["lib/promo-client.ts", "components/contact-support.tsx", "components/via-action.tsx", "components/auto-renewal.tsx", "components/account-actions.tsx"]) {
     assert.match(source(file), /networkFailure\(/, file);
     assert.doesNotMatch(source(file), /noAnswer\(|(failure|failed)\(0, "network", "/, file);
   }
@@ -215,7 +215,7 @@ test("a late « Trajet terminé », a pending unlock or a write callback never r
   assert.match(dialog, /if \(outcome\.ok\) \{ if \(stamp\.live\(\)\) \{ onDone\(\); onClose\(\); \} \}/);
   assert.match(dialog, /if \(settled\?\.kind === "done" && stamp\.live\(\)\) \{ onDone\(\); onClose\(\); \}/);
   const actions = source("components/bike-actions.tsx");
-  assert.equal(actions.match(/if \(!stamp\.live\(\)\) return/g)?.length, 2, "send and verify both drop a result from another session");
+  assert.equal(actions.match(/if \(!stamp\.live\(\)\) return/g)?.length, 3, "the invitation, send and verify all drop a result from another session");
   assert.match(source("lib/session-gate.ts"), /export const sessionGate = createSessionGate\(\);/);
 });
 

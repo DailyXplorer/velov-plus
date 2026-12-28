@@ -45,14 +45,15 @@ export function routeFailure(status: number, body: unknown, message: string): Ou
 
 export const NOT_APPLIED = "Vélo’v n’a rien enregistré. Vous pouvez réessayer.";
 export const SESSION_REFUSED = "Votre session n’est plus valide. Reconnectez-vous.";
+export const MAX_BIKES = "trips.exception.invalid.customer.maxBikesRented";
 const accountRefusals = new Set([
   "local.unavailable", "local.no.subscription", "local.account.changed", "bookings.exception.not.authorized",
-  "trips.exception.invalid.customer.maxBikesRented", "trips.exception.invalid.customer.credit", "kiwi.exception.customer.rent.time.limit",
+  MAX_BIKES, "trips.exception.invalid.customer.credit", "kiwi.exception.customer.rent.time.limit",
   "kiwi.exception.customer.insuffisant.right", "kiwi.exception.customer.paymentmode.not.valid"
 ]);
 
 export function refusesBike({ code, message }: Outcome) {
-  return message !== NOT_APPLIED && message !== SESSION_REFUSED && !accountRefusals.has(code ?? "");
+  return message !== NOT_APPLIED && message !== SESSION_REFUSED && !accountRefusals.has(code ?? "") && !/^(local\.(invitation|promo)|rewards)\./.test(code ?? "");
 }
 
 export const UNVERIFIED = "Le résultat est incertain et n’a pas pu être vérifié. Vérifiez de nouveau avant de réessayer.";

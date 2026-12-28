@@ -401,7 +401,7 @@ test("each ride has its own sheet, one after the other, and none comes back once
   assert.match(companion, /unlocked: \(tripId: string \| null, bikeNumber: number, sentAt\?: number\) => watch\.current\?\.follow\(tripId, bikeNumber, sentAt\)/);
   assert.match(companion, /if \(state\.kind === "signedOut"\) \{ watch\.current\?\.stop\(\); return; \}/);
   assert.match(companion, /document\.addEventListener\("visibilitychange", changed\);/);
-  assert.match(companion, /if \(trip\) watch\.current\?\.follow\(trip\.id\);/);
+  assert.match(companion, /for \(const trip of state\.data\.ongoing \?\? \[\]\) if \(!dockedTrips\.current\.has\(trip\.id\)\) watch\.current\?\.follow\(trip\.id\);/, "every ride is followed, not the first one only");
   assert.match(companion, /visible: \(\) => document\.visibilityState === "visible"/);
   const actions = readFileSync("components/bike-actions.tsx", "utf8");
   assert.match(actions, /else \{\n\s+account\?\.unlocked\(tripId, place\.bikeNumber, sentAt \?\? undefined\);/);

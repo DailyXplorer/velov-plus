@@ -90,7 +90,7 @@ test("an uncertain message states only its cause, with a joined « peut-être »
       assert.doesNotMatch(outcome.message ?? "", /peut-être/, "peut-être keeps its word joiner");
     }
   }
-  for (const file of ["lib/cyclocity.ts", "lib/bike-action.ts", "lib/promo.ts", "lib/trip-end.ts", "lib/operations.ts", "components/account-actions.tsx", "components/auto-renewal.tsx", "components/contact-support.tsx", "components/invite-friend.tsx", "components/via-action.tsx"]) {
+  for (const file of ["lib/cyclocity.ts", "lib/bike-action.ts", "lib/promo.ts", "lib/promo-client.ts", "lib/invitation.ts", "lib/trip-end.ts", "lib/operations.ts", "components/account-actions.tsx", "components/auto-renewal.tsx", "components/contact-support.tsx", "components/invite-friend.tsx", "components/via-action.tsx"]) {
     const source = readFileSync(file, "utf8");
     assert.doesNotMatch(source, /peut-être/, file);
     assert.doesNotMatch(source, /[Aa]ctualisez la page avant de réessayer/, file);
@@ -108,7 +108,7 @@ test("a read that fails before the write is a clear « nothing sent », only an 
   }
   await assert.rejects(beforeSend(async () => { throw new SessionRevoked(); }), SessionRevoked);
   assert.equal(await beforeSend(async () => 42), 42);
-  for (const route of ["unlock", "bookings", "trips/[id]/rate", "account/rewards", "account/promocode", "account/profile", "account/favorites/[number]", "account/via", "account/auto-renewal", "account/contact"]) {
+  for (const route of ["unlock", "bookings", "trips/[id]/rate", "account/rewards", "account/promocode", "account/invitation", "account/profile", "account/favorites/[number]", "account/via", "account/auto-renewal", "account/contact"]) {
     const source = readFileSync(`app/api/${route}/route.ts`, "utf8");
     const write = source.slice(source.search(/async function (POST|PATCH|DELETE|bookmark)\(/));
     assert.match(write, /beforeSend\(\(\) => getSession\(request\)\)/, route);
