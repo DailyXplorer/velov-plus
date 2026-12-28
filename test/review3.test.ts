@@ -205,10 +205,10 @@ test("a late « Trajet terminé », a pending unlock or a write callback never r
   const companion = source("components/companion.tsx");
   const docked = /docked: \(tripId, latest\) => \{[\s\S]*?\n      \},/.exec(companion)?.[0] ?? "";
   assert.match(docked, /const stamp = session\.current\.stamp\(\);/);
-  assert.match(docked, /if \(trip && stamp\.live\(\)\) setEnded\(trip\);/);
+  assert.match(docked, /if \(trip && stamp\.live\(\)\) announce\(trip\);/);
   for (const name of ["connected", "logout"]) {
     const body = new RegExp(`function ${name}\\(\\) \\{[\\s\\S]*?\\n  \\}`).exec(companion)?.[0] ?? "";
-    assert.match(body, /setEnded\(null\);/, name);
+    assert.match(body, /setEnded\(\[\]\);/, name);
     assert.match(body, /setUnlocking\(null\);/, name);
   }
   const dialog = source("components/account-actions.tsx");

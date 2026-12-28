@@ -109,7 +109,7 @@ test("an answer read too late reads the trips again before it says that the dela
 
 test("« Le délai est dépassé » never stays over a trip that has started", () => {
   assert.match(source("components/bike-actions.tsx"), /const gone = riding && !left;\n\s+useEffect\(\(\) => \{ if \(gone\) onClose\(\); \}, \[gone, onClose\]\);/);
-  assert.match(source("components/companion.tsx"), /riding=\{state\.kind === "ready" && Boolean\(state\.data\.ongoing\?\.some\(\(trip\) => trip\.bikeNumber === released\.place\.bikeNumber\)\)\}/);
+  assert.match(source("components/companion.tsx"), /riding=\{state\.kind === "ready" && Boolean\(state\.data\.ongoing\?\.some\(\(trip\) => trip\.bikeNumber === null \|\| trip\.bikeNumber === released\.place\.bikeNumber\)\)\}/);
 });
 
 test("the unlock window closes once the ride it announced is over", () => {

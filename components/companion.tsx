@@ -6,7 +6,7 @@ import { z } from "zod";
 import { ArrowClockwiseIcon, BicycleIcon, CaretDownIcon, ChartIcon, HouseIcon, MapPinIcon, SignOutIcon, StarFourIcon, UserCircleIcon, WarningCircleIcon, XIcon } from "./icons";
 import { bookingSchema, dashboardSchema, type Booking, type Dashboard, type LoadError, type Page, type Trip } from "@/lib/models";
 import { rideOver } from "@/lib/bike-action";
-import { createDockWatch, greetingOf, sameTrips, tripCheckSchema } from "@/lib/trip-end";
+import { createDockWatch, greetingOf, sameTrips, tripCheckSchema, wasDismissed } from "@/lib/trip-end";
 import { createRefreshGate, createRevisionLoader, createThrottle } from "@/lib/refresh-gate";
 import { sessionGate } from "@/lib/session-gate";
 import { whenIdle } from "@/lib/idle";
@@ -71,7 +71,8 @@ export function Companion({ start }: { start: StartMode }) {
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [unlocking, setUnlocking] = useState<Booking | null>(null);
-  const [ended, setEnded] = useState<Trip | null>(null);
+  const [ended, setEnded] = useState<Trip[]>([]);
+  const announce = useCallback((trip: Trip) => { if (!wasDismissed(browserStorage(), trip.id)) setEnded((trips) => trips.some((item) => item.id === trip.id) ? trips : [...trips, trip]); }, []);
   const [released, setReleased] = useState<Release | null>(null);
   const [standsAsked, setStandsAsked] = useState(0);
   const [stationWanted, setStationWanted] = useState<number | null>(null);
@@ -102,7 +103,7 @@ export function Companion({ start }: { start: StartMode }) {
     session.current.close();
     forgetSession();
     setBookings([]);
-    setEnded(null);
+    setEnded([]);
     setUnlocking(null);
     setReleased(null);
     setState({ kind: "signedOut", message: "Votre session a expiré. Reconnectez-vous." });
@@ -158,7 +159,7 @@ export function Companion({ start }: { start: StartMode }) {
         forgetStats();
         void loadDashboard().then((data) => {
           const trip = data?.trips?.find((item) => item.id === tripId) ?? (latest?.id === tripId ? latest : null);
-          if (trip && stamp.live()) setEnded(trip);
+          if (trip && stamp.live()) announce(trip);
         });
       },
       listed: (ongoing) => {
@@ -171,7 +172,7 @@ export function Companion({ start }: { start: StartMode }) {
     const changed = () => current.visibilityChanged();
     document.addEventListener("visibilitychange", changed);
     return () => { document.removeEventListener("visibilitychange", changed); current.stop(); watch.current = null; };
-  }, [loadDashboard, expire]);
+  }, [loadDashboard, expire, announce]);
 
   useEffect(() => {
     if (state.kind === "signedOut") { watch.current?.stop(); return; }
@@ -181,8 +182,8 @@ export function Companion({ start }: { start: StartMode }) {
     if (greeted.current) return;
     const greeting = greetingOf(state.data, browserStorage());
     greeted.current = greeting.done;
-    if (greeting.trip) setEnded(greeting.trip);
-  }, [state]);
+    if (greeting.trip) announce(greeting.trip);
+  }, [state, announce]);
 
   useEffect(() => {
     const changed = () => {
@@ -206,7 +207,7 @@ export function Companion({ start }: { start: StartMode }) {
 
   function connected() {
     session.current.end();
-    setEnded(null);
+    setEnded([]);
     setUnlocking(null);
     setReleased(null);
     setStandsAsked(0);
@@ -249,7 +250,7 @@ export function Companion({ start }: { start: StartMode }) {
       setBookings([]);
       dropStats();
       void operations.drop("profile:");
-      setEnded(null);
+      setEnded([]);
       setUnlocking(null);
       setReleased(null);
       setState({ kind: "signedOut", message: answer.success && answer.data.remoteLogout === false ? remoteLogoutUnconfirmed : null });
@@ -367,8 +368,8 @@ export function Companion({ start }: { start: StartMode }) {
           </Modal>
         ) : null}
         {unlocking ? <UnlockModal booking={unlocking} onClose={() => setUnlocking(null)} onOther={() => findBike(unlocking.stationNumber)}/> : null}
-        {released ? <ReleaseSheet release={released} riding={state.kind === "ready" && Boolean(state.data.ongoing?.some((trip) => trip.bikeNumber === released.place.bikeNumber))} onClose={() => setReleased(null)}/> : null}
-        {ended ? <TripEndedSheet trip={ended} onClose={() => setEnded(null)}/> : null}
+        {released ? <ReleaseSheet release={released} riding={state.kind === "ready" && Boolean(state.data.ongoing?.some((trip) => trip.bikeNumber === null || trip.bikeNumber === released.place.bikeNumber))} onClose={() => setReleased(null)}/> : null}
+        {ended.length ? <TripEndedSheet key={ended[0].id} trip={ended[0]} onClose={() => setEnded((trips) => trips.filter((item) => item.id !== ended[0].id))}/> : null}
       </div>
     </BookingsContext.Provider>
   );
