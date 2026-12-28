@@ -152,3 +152,11 @@ test("continuing as a guest and every expiry forget the session cookies", () => 
   assert.equal(source.match(/kind: "signedOut", message: "Votre session a expiré/g)?.length, 1);
   assert.equal(source.match(/\bexpire\(\)/g)?.length, 2);
 });
+
+test("a token Vélo’v refuses while it still looks valid is dropped, so the second reading renews the session", () => {
+  const kept: Session = { ...renewed, renewed: null };
+  const refused = errorResponse(new VelovError("expired", "Votre session doit être renouvelée."), kept);
+  assert.equal(refused.status, 401);
+  assert.deepEqual(refused.cookies.getAll().map(({ name, value, maxAge }) => [name, value, maxAge]), [["vv_access", "", 0]], "the renewal token stays");
+  assert.deepEqual(errorResponse(new VelovError("unavailable", "Vélo’v ne répond pas."), kept).cookies.getAll(), []);
+});

@@ -93,5 +93,7 @@ export async function beforeSend<T>(read: () => Promise<T>): Promise<T> {
 export function errorResponse(error: unknown, session: Session | null = null) {
   const known = error instanceof VelovError;
   const status = known ? error.code === "expired" ? 401 : error.code === "origin" ? 403 : error.code === "credentials" ? 401 : error.code === "device" ? 409 : error.code === "unsent" ? 424 : 503 : 503;
-  return jsonResponse({ error: known ? error.message : UNAVAILABLE, code: known ? error.code === "unsent" ? "local.unavailable" : error.code : "unavailable" }, session ?? (error instanceof RenewedError ? error.renewal : null), status);
+  const response = jsonResponse({ error: known ? error.message : UNAVAILABLE, code: known ? error.code === "unsent" ? "local.unavailable" : error.code : "unavailable" }, session ?? (error instanceof RenewedError ? error.renewal : null), status);
+  if (status === 401 && session && !session.renewed) writeCookie(response, COOKIE.access, "", 0);
+  return response;
 }
