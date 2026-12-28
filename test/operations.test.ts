@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { afterEach, beforeEach, test } from "node:test";
-import { ACTION_TIMEOUT, OPERATIONS_KEY, SENDING_LIMIT, type Locks, accountDigest, createOperations, historySince, inviteDebit, runOnce, settleHeld } from "../lib/operations.ts";
+import { afterEach, beforeEach, mock, test } from "node:test";
+import { ACTION_TIMEOUT, CONFIRMED_LIMIT, OPERATIONS_KEY, SENDING_LIMIT, type Locks, accountDigest, createOperations, historySince, inviteDebit, runOnce, settleHeld } from "../lib/operations.ts";
 import { type Outcome, outcomeSchema } from "../lib/models.ts";
 import { profileMeta, storedProfileCheck } from "../lib/checks.ts";
 import { HISTORY_LAG, isUncertain, noAnswer, routeFailure } from "../lib/outcome.ts";
@@ -64,6 +64,36 @@ test("a favourite being saved holds no booking or unlock, in this tab or another
   await otherTab.finish("book:abc:1", ok);
   assert.equal(await tab.begin("favorite:abc:2003"), "started");
   assert.match(readFileSync("components/account-actions.tsx", "utf8"), /const sendingHere = useSending\(operationKey\);/);
+});
+
+test("an accepted action holds the page until what follows it is read, and a failed reading lets go", async () => {
+  const storage = memoryStore();
+  const locks = sharedLocks();
+  const tab = createOperations(() => storage, () => 0, () => locks);
+  let read = () => {};
+  const reading = new Promise<void>((resolve) => { read = resolve; });
+  const seen: string[] = [];
+  const sent = runOnce(tab, "unlock:abc:1", async () => ok, { keep: true, confirmed: async () => { seen.push(tab.get("unlock:abc:1")?.status ?? "none"); await reading; } });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(seen, ["sending"]);
+  assert.equal(tab.sending(), true);
+  assert.equal(await tab.begin("unlock:abc:2"), "busy");
+  read();
+  assert.deepEqual(await sent, ok);
+  assert.equal(tab.get("unlock:abc:1"), null);
+  assert.deepEqual(await runOnce(tab, "unlock:abc:1", async () => ok, { confirmed: async () => { throw new Error("read"); } }), ok);
+  assert.equal(tab.sending(), false);
+  mock.timers.enable({ apis: ["setTimeout"] });
+  const slow = runOnce(tab, "unlock:abc:2", async () => ok, { confirmed: () => new Promise(() => {}) });
+  for (let turn = 0; turn < 20; turn++) await Promise.resolve();
+  assert.equal(tab.sending(), true);
+  mock.timers.tick(CONFIRMED_LIMIT);
+  assert.deepEqual(await slow, ok, "a reading that never answers does not hold the page for ever");
+  mock.timers.reset();
+  assert.equal(tab.sending(), false);
+  let asked = false;
+  await runOnce(tab, "unlock:abc:3", async () => noAnswer(""), { confirmed: async () => { asked = true; } });
+  assert.equal(asked, false, "nothing follows an answer that is not clear");
 });
 
 test("F1: an unlock in flight blocks a second send after closing and reopening the bike, any other action, and another tab", async () => {

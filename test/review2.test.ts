@@ -354,7 +354,7 @@ test("F1/F3: booking and unlock are tracked in the shared store or not sent at a
     }
   }
   const bike = source("components/bike-actions.tsx");
-  assert.match(bike, /runOnce\(operations, key, \(\) => sendBikeAction\(action, \{ \.\.\.place, account: account\?\.email \?\? null \}\), \{ keep: true, meta: \{ stationNumber: place\.stationNumber, standNumber: place\.standNumber, bikeNumber: place\.bikeNumber \} \}\)/);
+  assert.match(bike, /runOnce\(operations, key, \(\) => sendBikeAction\(action, \{ \.\.\.place, account: account\?\.email \?\? null \}\), \{\n\s+keep: true, meta: \{ stationNumber: place\.stationNumber, standNumber: place\.standNumber, bikeNumber: place\.bikeNumber \},/);
 });
 
 test("F3: a failed trip history read is unknown, never proof that the unlock did nothing", async () => {

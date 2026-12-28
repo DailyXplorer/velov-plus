@@ -72,7 +72,9 @@ export function unlockCheck(trips: TripCheck, bikeNumber: number, at: number): {
   return { check: "unchanged", tripId: null };
 }
 
-export async function rideAfter(ongoing: Trip[] | null, bikeNumber: number, sentAt: number, read: () => Promise<TripCheck>, now: () => number = Date.now): Promise<{ left: boolean; tripId: string | null }> {
+export type Ride = { left: boolean; tripId: string | null };
+
+export async function rideAfter(ongoing: Trip[] | null, bikeNumber: number, sentAt: number, read: () => Promise<TripCheck>, now: () => number = Date.now): Promise<Ride> {
   const ride = (trips: TripCheck) => { const { check, tripId } = unlockCheck(trips, bikeNumber, sentAt); return { left: check === "applied", tripId }; };
   const listed = ride({ ongoing, latest: null });
   if (listed.left || now() < sentAt + RELEASE_SECONDS * 1_000) return listed;

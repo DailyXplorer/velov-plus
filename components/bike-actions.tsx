@@ -6,7 +6,7 @@ import { BicycleIcon, ClockIcon, type Icon, LetterCirclePIcon, LockOpenIcon, Tim
 import { BOOKING_MINUTES, BOOKING_POINTS, RELEASE_DISTANCE, RELEASE_SECONDS, type Booking, type Outcome, type Trip, bookingSchema, formatDate } from "@/lib/models";
 import { haversine } from "@/lib/geo";
 import { UNVERIFIED, isUncertain, refusesBike } from "@/lib/outcome";
-import { bookingCheck, pollUnlock, releaseUntil, rideAfter, rideMessage, sendBikeAction, unlockCheck } from "@/lib/bike-action";
+import { type Ride, bookingCheck, pollUnlock, releaseUntil, rideAfter, rideMessage, sendBikeAction, unlockCheck } from "@/lib/bike-action";
 import { tripCheckSchema } from "@/lib/trip-end";
 import { ACCOUNT_HEADER, blockedMessage, runOnce, settleHeld } from "@/lib/operations";
 import { sessionGate } from "@/lib/session-gate";
@@ -158,7 +158,7 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
 
   if (!account) return <p className="bike-action-signin">{signIn}</p>;
 
-  function finished(action: Action, { left, tripId }: { left: boolean; tripId: string | null }, sentAt: number | null) {
+  function finished(action: Action, { left, tripId }: Ride, sentAt: number | null) {
     account?.changed();
     if (action === "book") toaster.confirm(`Le vélo ${place.bikeNumber} vous est réservé pendant ${BOOKING_MINUTES}\u00a0minutes à la borne ${place.standNumber}.`);
     else {
@@ -177,16 +177,15 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
     if (!key || !digest) { setNotice(ACCOUNT_LOADING); return; }
     const stamp = sessionGate.stamp();
     const sentAt = Date.now();
-    const outcome = await runOnce(operations, key, () => sendBikeAction(action, { ...place, account: account?.email ?? null }), { keep: true, meta: { stationNumber: place.stationNumber, standNumber: place.standNumber, bikeNumber: place.bikeNumber } });
+    let ride: Ride = { left: false, tripId: null };
+    const outcome = await runOnce(operations, key, () => sendBikeAction(action, { ...place, account: account?.email ?? null }), {
+      keep: true, meta: { stationNumber: place.stationNumber, standNumber: place.standNumber, bikeNumber: place.bikeNumber },
+      confirmed: async (answer) => { if (action === "unlock") ride = await rideAfter("ongoing" in answer ? answer.ongoing ?? null : null, place.bikeNumber, sentAt, () => accountJson("/api/trips/current", tripCheckSchema, "", { [ACCOUNT_HEADER]: digest })); }
+    });
     if (!stamp.live()) return;
     if (typeof outcome === "string") { setNotice(blockedMessage(outcome, operations.get(key) !== null)); return; }
     if (outcome.httpStatus === 401) { account?.expired(); return; }
-    if (outcome.ok) {
-      setStep({ kind: "sending", action });
-      const ride = action === "book" ? { left: false, tripId: null } : await rideAfter("ongoing" in outcome ? outcome.ongoing ?? null : null, place.bikeNumber, sentAt, () => accountJson("/api/trips/current", tripCheckSchema, "", { [ACCOUNT_HEADER]: digest }));
-      if (stamp.live()) finished(action, ride, sentAt);
-      return;
-    }
+    if (outcome.ok) { finished(action, ride, sentAt); return; }
     setFailure(outcome);
     setStep({ kind: "confirm", action });
     if (action === "book" && isUncertain(outcome)) account?.changed();
