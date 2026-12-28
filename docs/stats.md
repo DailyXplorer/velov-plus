@@ -30,11 +30,11 @@ Ce document liste les données que l’onglet « Statistiques » utilise, d’o�
 - à une page qui n’apporte aucun trajet nouveau (cas d’un serveur qui ignore `page` : deux lectures au plus) ;
 - après 50 pages (l’historique est alors marqué incomplet).
 
-Une page en échec après la première garde les pages déjà lues et marque l’historique incomplet. Chaque lecture passe par `fetchTransient` : nouvel essai sur 502, 503, 504 ou panne réseau, jamais sur un délai dépassé. Le serveur ne garde pas un historique complet : il partage seulement les lectures simultanées d’un même compte, et une lecture demandée après un trajet, une note ou « Actualiser » (`?after=`) ne rejoint jamais une lecture partie avant. Le navigateur le garde 10 minutes, et l’oublie dès qu’un trajet, une note, des points ou le bouton « Actualiser » le rend ancien. Un historique incomplet n’est gardé qu’une minute côté serveur et jamais côté navigateur, et l’onglet affiche « Historique partiel » sous le choix de la période.
+Une page en échec après la première garde les pages déjà lues et marque l’historique incomplet. Chaque lecture passe par `fetchTransient` : nouvel essai sur 502, 503, 504 ou panne réseau, jamais sur un délai dépassé. Le serveur ne garde pas un historique complet : il partage seulement les lectures simultanées d’un même compte, et une lecture demandée après un trajet, une note ou « Actualiser » (`?after=`) ne rejoint jamais une lecture partie avant. Le navigateur le garde 10 minutes, et l’oublie dès qu’un trajet, une note, des points ou le bouton « Actualiser » le rend ancien. Un historique incomplet n’est gardé qu’une minute côté serveur et jamais côté navigateur, et l’onglet affiche « Votre historique n’est pas encore complet. » sous le choix de la période.
 
 ## Calculs et limites
 
-- **Trajets comptés.** Tous les trajets de l’historique sauf ceux au statut `REVERSED` (annulés).
+- **Trajets comptés.** Tous les trajets de l’historique sauf ceux au statut `REVERSED` (annulés). La page Trajets les garde dans sa liste, mais ne les compte pas dans son total.
 - **Périodes.** 30 derniers jours (par jour), 12 derniers mois (par mois), depuis le début (par mois). Les jours, heures et jours de la semaine sont en heure de Paris.
 - **Km estimés.** Distance en ligne droite entre les deux stations (formule de haversine), multipliée par 1,3 pour les détours. Un retour à la même station compte 0 km. La distance est inconnue quand le trajet n’a plus ses stations, ou quand une station n’existe plus dans la liste GBFS.
 - **CO₂ évité estimé.** 200 g de CO₂ par km estimé, ordre de grandeur d’une voiture thermique en ville. Ce facteur reste à valider.
@@ -47,8 +47,8 @@ Une page en échec après la première garde les pages déjà lues et marque l�
 
 ## Écran
 
-L’interface n’affiche ni note de méthode ni compteur de trajets sans stations ; seule la mention « Historique partiel » apparaît sous le choix de la période.
+L’interface n’affiche ni note de méthode ni compteur de trajets sans stations ; seule la mention « Votre historique n’est pas encore complet. » apparaît sous le choix de la période.
 
-L’écran validé contient, dans l’ordre : le choix de la période ; six cartes rouges (Trajets, Minutes à vélo, Distance, CO₂ évité, Dépenses, Points gagnés), chacune avec une seule ligne de détail courte (« 5 min en moyenne », « Solde de 540 points ») ; le graphique du temps par mois ; la carte des horaires de départ et l’anneau des types de vélo ; les records en quatre tuiles, un libellé court et une valeur, sans sous-ligne ; les cinq stations les plus fréquentes.
+L’écran validé contient, dans l’ordre : le choix de la période ; six cartes grises (Trajets, Minutes à vélo, Distance, CO₂ évité, Dépenses, Points gagnés), chacune avec une seule ligne de détail courte (« 5 min en moyenne », « Solde de 540 points ») ; le graphique du temps par mois ; la carte des horaires de départ et l’anneau des types de vélo ; les records en quatre tuiles, un libellé court et une valeur, sans sous-ligne ; les cinq stations les plus fréquentes.
 
 Les graphiques sont dessinés à la main en SVG, sans bibliothèque. L’axe des mois utilise les initiales (N D J F…), et l’infobulle donne le mois en entier.

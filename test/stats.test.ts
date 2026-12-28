@@ -227,6 +227,8 @@ test("a cancelled ride is left out of the totals, on the overview as in the stat
   const overview = readFileSync(new URL("../components/dashboard.tsx", import.meta.url), "utf8");
   assert.match(overview, /const trips = data\.trips && countedTrips\(data\.trips\);\n\s+const minutes = trips\?\.reduce/);
   assert.match(overview, /\{trips \? formatCount\(trips\.length\) : "—"\}/);
+  assert.match(overview, /const counted = countedTrips\(trips\)\.length;/);
+  assert.match(overview, /\{formatCountSans\(counted\)\} trajet\{counted > 1 \? "s" : ""\}/);
 });
 
 test("a refresh that fails keeps the figures already read on screen", () => {

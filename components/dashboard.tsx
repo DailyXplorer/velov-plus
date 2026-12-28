@@ -160,12 +160,13 @@ export function TripsPage({ data }: { data: Dashboard }) {
   const [limit, setLimit] = useState(10);
   if (!data.trips) return <div className="page-content"><EmptyState>Vos trajets sont indisponibles pour le moment.</EmptyState></div>;
   const trips = data.trips.filter((trip) => filter === "all" || trip.bikeType === filter);
+  const counted = countedTrips(trips).length;
   return (
     <div className="page-content">
       <div className="filter-line">
         <SelectField label="Type de vélo" hideLabel value={filter} onChange={(value) => { setFilter(value); setLimit(10); }}
           options={bikeFilters}/>
-        <span className="result-count">{formatCountSans(trips.length)} trajet{trips.length > 1 ? "s" : ""}</span>
+        <span className="result-count">{formatCountSans(counted)} trajet{counted > 1 ? "s" : ""}</span>
       </div>
       <TripsTable trips={trips.slice(0, limit)} empty={filter === "all" ? undefined : "Vous n’avez fait aucun trajet avec ce type de vélo."}/>
       {trips.length > limit ? <div className="load-more"><Button variant="secondary" onClick={() => setLimit(limit + 10)}>Voir plus</Button></div> : null}
