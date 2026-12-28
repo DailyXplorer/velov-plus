@@ -119,6 +119,17 @@ export function createOperations(storage: () => Store | null, now: () => number 
     busy: () => busy(),
     owns: (key: string) => running.has(key) || stored(key) !== undefined,
     sending: (key?: string | null) => key ? running.has(key) : [...running.keys()].some((sent) => !isFavorite(sent)),
+    settled(): Promise<void> {
+      return new Promise((resolve) => {
+        const check = () => {
+          if (running.size) return;
+          listeners.delete(check);
+          resolve();
+        };
+        listeners.add(check);
+        check();
+      });
+    },
     version: () => version,
     changed,
     subscribe(listener: () => void) {

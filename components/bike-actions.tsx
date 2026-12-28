@@ -5,7 +5,7 @@ import { z } from "zod";
 import { BicycleIcon, ClockIcon, type Icon, LetterCirclePIcon, LockOpenIcon, TimerIcon, WarningIcon, XIcon } from "./icons";
 import { BOOKING_MINUTES, BOOKING_POINTS, RELEASE_DISTANCE, RELEASE_SECONDS, type Booking, type Outcome, type Trip, bookingSchema, formatDate } from "@/lib/models";
 import { haversine } from "@/lib/geo";
-import { UNVERIFIED, isUncertain, refusesBike } from "@/lib/outcome";
+import { SESSION_RENEWED, UNVERIFIED, isUncertain, refusesBike } from "@/lib/outcome";
 import { type Ride, bookingCheck, pollUnlock, releaseUntil, rideAfter, rideMessage, sendBikeAction, unlockCheck } from "@/lib/bike-action";
 import { tripCheckSchema } from "@/lib/trip-end";
 import { ACCOUNT_HEADER, blockedMessage, runOnce, settleHeld } from "@/lib/operations";
@@ -17,7 +17,7 @@ import { Button, Modal } from "./ui";
 
 export type Place = { stationNumber: number; stationName: string; standNumber: number; bikeNumber: number; lat: number | null; lon: number | null };
 export type Release = { place: Place; until: string };
-export const BookingsContext = createContext<{ bookings: Booking[]; changed: () => void; unlocked: (tripId: string | null, bikeNumber: number, sentAt?: number) => void; released: (release: Release) => void; expired: () => void; email: string | null } | null>(null);
+export const BookingsContext = createContext<{ bookings: Booking[]; changed: () => void; unlocked: (tripId: string | null, bikeNumber: number, sentAt?: number) => void; released: (release: Release) => void; recheck: () => Promise<unknown>; email: string | null } | null>(null);
 export const SignInContext = createContext<(() => void) | null>(null);
 
 type Action = "book" | "unlock";
@@ -184,9 +184,10 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
     });
     if (!stamp.live()) return;
     if (typeof outcome === "string") { setNotice(blockedMessage(outcome, operations.get(key) !== null)); return; }
-    if (outcome.httpStatus === 401) { account?.expired(); return; }
+    if (outcome.httpStatus === 401) { setStep({ kind: "sending", action }); await account?.recheck(); }
+    if (!stamp.live()) return;
     if (outcome.ok) { finished(action, ride, sentAt); return; }
-    setFailure(outcome);
+    setFailure(outcome.code === "expired" ? { ...outcome, message: SESSION_RENEWED } : outcome);
     setStep({ kind: "confirm", action });
     if (action === "book" && isUncertain(outcome)) account?.changed();
     if (action === "unlock" && isUncertain(outcome)) account?.unlocked(null, place.bikeNumber, sentAt);

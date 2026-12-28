@@ -112,7 +112,6 @@ export function Companion({ start }: { start: StartMode }) {
   const email = state.kind === "ready" ? state.data.profile.email : null;
   const emailKey = useAccountKey(email ?? "");
   useEffect(() => { shownAccount.current = email ? emailKey : null; }, [email, emailKey]);
-  const account = useMemo(() => ({ email, bookings, changed: () => { forgetStats(); void loadBookings(); }, unlocked: (tripId: string | null, bikeNumber: number, sentAt?: number) => watch.current?.follow(tripId, bikeNumber, sentAt), released: setReleased, expired: expire }), [email, bookings, loadBookings, expire]);
 
   const [dashboard] = useState(() => createRevisionLoader<Dashboard>(async () => {
     const stamp = session.current.stamp();
@@ -133,6 +132,7 @@ export function Companion({ start }: { start: StartMode }) {
     }
   }, (data) => setState({ kind: "ready", data: { ...data, ongoing: data.ongoing?.filter((trip) => !dockedTrips.current.has(trip.id)) ?? null } })));
   const loadDashboard = dashboard.request;
+  const account = useMemo(() => ({ email, bookings, changed: () => { forgetStats(); void loadBookings(); }, unlocked: (tripId: string | null, bikeNumber: number, sentAt?: number) => watch.current?.follow(tripId, bikeNumber, sentAt), released: setReleased, recheck: loadDashboard }), [email, bookings, loadBookings, loadDashboard]);
 
   const patchData = useCallback((change: (data: Dashboard) => Dashboard) => {
     dashboard.bump();

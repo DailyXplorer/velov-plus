@@ -85,5 +85,7 @@ test("the bike sheet polls an uncertain unlock and lets the dock watch follow it
   const source = readFileSync(new URL("../components/bike-actions.tsx", import.meta.url), "utf8");
   assert.match(source, /pollUnlock\(/);
   assert.match(source, /isUncertain\(outcome\)\) account\?\.unlocked\(null, place\.bikeNumber, sentAt\)/);
-  assert.match(source, /outcome\.httpStatus === 401\) \{ account\?\.expired\(\); return; \}/, "a 401 signs out with the expired message and keeps the uncertain entry");
+  assert.match(source, /if \(outcome\.httpStatus === 401\) \{ setStep\(\{ kind: "sending", action \}\); await account\?\.recheck\(\); \}\n\s+if \(!stamp\.live\(\)\) return;/, "a 401 reads the account again, which signs out only if the session is really over");
+  assert.match(source, /setFailure\(outcome\.code === "expired" \? \{ \.\.\.outcome, message: SESSION_RENEWED \} : outcome\);/);
+  assert.match(readFileSync(new URL("../components/companion.tsx", import.meta.url), "utf8"), /recheck: loadDashboard \}\)/);
 });

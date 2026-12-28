@@ -46,9 +46,10 @@ export function routeFailure(status: number, body: unknown, message: string): Ou
 export const NOT_APPLIED = "Vélo’v n’a rien enregistré. Vous pouvez réessayer.";
 export const BOOKING_LAPSED = `Ce vélo n’est plus réservé, mais ${BOOKING_POINTS} points ont peut-\u2060être été débités. Vous pouvez réessayer.`;
 export const SESSION_REFUSED = "Votre session n’est plus valide. Reconnectez-vous.";
+export const SESSION_RENEWED = "Votre session vient d’être renouvelée et rien n’a été envoyé. Vous pouvez réessayer.";
 const notAboutTheBike = new Set<string | null>([NOT_APPLIED, BOOKING_LAPSED, SESSION_REFUSED]);
 const accountRefusals = new Set([
-  "local.unavailable", "local.no.subscription", "local.account.changed", "bookings.exception.not.authorized",
+  "expired", "local.unavailable", "local.no.subscription", "local.account.changed", "bookings.exception.not.authorized",
   "trips.exception.invalid.customer.maxBikesRented", "trips.exception.invalid.customer.credit", "kiwi.exception.customer.rent.time.limit",
   "kiwi.exception.customer.insuffisant.right", "kiwi.exception.customer.paymentmode.not.valid"
 ]);

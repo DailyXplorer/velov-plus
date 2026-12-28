@@ -1,4 +1,4 @@
-export function createSecondRead(refused: (error: unknown) => boolean) {
+export function createSecondRead(refused: (error: unknown) => boolean, writesDone: () => Promise<unknown> = async () => {}) {
   const running = new Set<Promise<unknown>>();
   function track<T>(read: () => Promise<T>): Promise<T> {
     const attempt = read();
@@ -11,7 +11,7 @@ export function createSecondRead(refused: (error: unknown) => boolean) {
     try { return await track(read); }
     catch (error) {
       if (!refused(error)) throw error;
-      await Promise.allSettled(running);
+      await Promise.all([Promise.allSettled(running), writesDone()]);
       return track(read);
     }
   };

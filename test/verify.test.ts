@@ -142,7 +142,7 @@ test("another bike is proposed only when the refusal is about this one, never wh
   for (const outcome of [
     ...["trips.exception.invalid.customer.maxBikesRented", "trips.exception.invalid.customer.credit", "kiwi.exception.customer.rent.time.limit", "kiwi.exception.customer.insuffisant.right", "kiwi.exception.customer.paymentmode.not.valid", "other"].map((code) => release(403, code)),
     bookingOutcome(403, { code: "bookings.exception.not.authorized", detail: null }),
-    refusal("local.no.subscription", "x"), refusal("local.unavailable", "x"), routeFailure(409, { code: "local.account.changed", error: "x" }, ""),
+    refusal("local.no.subscription", "x"), refusal("local.unavailable", "x"), routeFailure(401, { code: "expired", error: "x" }, ""), routeFailure(409, { code: "local.account.changed", error: "x" }, ""),
     { ...noAnswer(""), message: NOT_APPLIED }
   ]) assert.equal(refusesBike(outcome), false, outcome.code ?? "");
   assert.match(readFileSync("components/bike-actions.tsx", "utf8"), /const sameBike = !onOther \|\| !refusesBike\(failure\);/);

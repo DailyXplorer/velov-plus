@@ -5,6 +5,7 @@ import { journal } from "@/lib/journal";
 import { createSecondRead } from "@/lib/second-read";
 import { sessionGate } from "@/lib/session-gate";
 import { ACCOUNT_HEADER } from "@/lib/operations";
+import { operations } from "./operations";
 
 const errorSchema = z.object({ error: z.string(), code: z.string().optional() });
 
@@ -29,7 +30,7 @@ export function loadError(error: unknown, fallback: string): LoadError {
   return { message: error instanceof ApiError ? error.message : fallback };
 }
 
-const secondRead = createSecondRead((error) => error instanceof ApiError && error.status === 401);
+const secondRead = createSecondRead((error) => error instanceof ApiError && error.status === 401, () => operations.settled());
 
 export function getJson<T>(url: string, schema: z.ZodType<T>, unavailable: string, signal?: AbortSignal, headers?: Record<string, string>): Promise<T> {
   return secondRead(() => readOnce(url, schema, unavailable, signal, headers));

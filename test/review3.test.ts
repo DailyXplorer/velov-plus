@@ -215,7 +215,7 @@ test("a late « Trajet terminé », a pending unlock or a write callback never r
   assert.match(dialog, /if \(outcome\.ok\) \{ if \(stamp\.live\(\)\) \{ onDone\(\); onClose\(\); \} \}/);
   assert.match(dialog, /if \(settled\?\.kind === "done" && stamp\.live\(\)\) \{ onDone\(\); onClose\(\); \}/);
   const actions = source("components/bike-actions.tsx");
-  assert.equal(actions.match(/if \(!stamp\.live\(\)\) return/g)?.length, 2, "send and verify both drop a result from another session");
+  assert.equal(actions.match(/if \(!stamp\.live\(\)\) return/g)?.length, 3, "send, before and after it reads the account again, and verify drop a result from another session");
   assert.match(source("lib/session-gate.ts"), /export const sessionGate = createSessionGate\(\);/);
 });
 
