@@ -256,8 +256,8 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
   if (standsAsked !== answered) { setAnswered(standsAsked); setFilter("stands"); setQuery(""); setSelected(null); setOpened(null); }
   const stations = resource.kind === "ready" ? resource.data.stations : NO_STATIONS;
   const favorites = useMemo(() => new Set(favoriteList), [favoriteList]);
-  const latest = useRef({ resource, query, filter, favorites });
-  useEffect(() => { latest.current = { resource, query, filter, favorites }; });
+  const latest = useRef({ resource, query, selected, filter, favorites });
+  useEffect(() => { latest.current = { resource, query, selected, filter, favorites }; });
   const visible = useMemo(() => stations.filter((station) => matchesFilter(station, filter, favorites))
     .sort((left, right) => rank(left, right, favorites) || (position ? distanceTo(left, position) - distanceTo(right, position) : left.name.localeCompare(right.name, "fr"))),
   [stations, filter, position, favorites]);
@@ -295,7 +295,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
     setOpened(station);
   }
 
-  function located(coords: GeolocationCoordinates, asked: string) {
+  function located(coords: GeolocationCoordinates, asked: { query: string; station: string | null }) {
     const here: UserPosition = { lat: coords.latitude, lon: coords.longitude, accuracy: coords.accuracy };
     setPosition(here);
     setLocating(false);
@@ -310,7 +310,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
     if (!window.isSecureContext) { toaster.show("La localisation n’est pas disponible sur cette page. Recherchez une station par son nom."); return; }
     if (!("geolocation" in navigator)) { toaster.show("Ce navigateur ne permet pas la localisation. Recherchez une station par son nom."); return; }
     setLocating(true);
-    findPosition(navigator.geolocation).then((result) => located(result.coords, query),
+    findPosition(navigator.geolocation).then((result) => located(result.coords, { query, station: chosen?.id ?? null }),
       async (error: unknown) => { await reportLocationFailure(error); setLocating(false); });
   }
 

@@ -94,24 +94,34 @@ test("the bikes shown stay those of the station that was opened, whatever become
 
 test("a location that arrives under an open window changes neither the station nor the map, and says nothing", () => {
   const stations = [station(1, 50, { mechanical: 2 }), station(2, 300, { mechanical: 1 })];
-  const now = { resource: { kind: "ready", data: { stations } } as const, query: "", filter: "all" as const, favorites: new Set<number>(), covered: false };
-  assert.deepEqual(answerLocation(here, "", now), { supplied: stations, message: null });
-  assert.equal(answerLocation(here, "", { ...now, covered: true }), null);
-  assert.equal(answerLocation(here, "", { ...now, resource: { kind: "loading" }, covered: true }), null);
-  assert.deepEqual(answerLocation(here, "", { ...now, resource: { kind: "loading" } }), { supplied: [], message: "Les stations sont en cours de chargement. Réessayez dans un instant." });
+  const now = { resource: { kind: "ready", data: { stations } } as const, query: "", selected: null as string | null, filter: "all" as const, favorites: new Set<number>(), covered: false };
+  assert.deepEqual(answerLocation(here, { query: "", station: null }, now), { supplied: stations, message: null });
+  assert.equal(answerLocation(here, { query: "", station: null }, { ...now, covered: true }), null);
+  assert.equal(answerLocation(here, { query: "", station: null }, { ...now, resource: { kind: "loading" }, covered: true }), null);
+  assert.deepEqual(answerLocation(here, { query: "", station: null }, { ...now, resource: { kind: "loading" } }), { supplied: [], message: "Les stations sont en cours de chargement. Réessayez dans un instant." });
   const page = readFileSync("components/dashboard.tsx", "utf8");
   assert.match(page, /setPosition\(here\);\n\s*setLocating\(false\);\n\s*const answer = answerLocation\(here, asked, \{ \.\.\.latest\.current, covered: topModal\(\) !== null \}\);\n\s*if \(!answer\) return;/);
-  assert.match(page, /latest\.current = \{ resource, query, filter, favorites \};/, "the search, filter and favourites of now, not those of the tap");
+  assert.match(page, /latest\.current = \{ resource, query, selected, filter, favorites \};/, "the search, filter and favourites of now, not those of the tap");
+});
+
+test("a location never replaces a station opened after « Autour de moi »", () => {
+  const stations = [station(1, 50, { mechanical: 2 }), station(2, 300, { mechanical: 1 })];
+  const now = { resource: { kind: "ready", data: { stations } } as const, query: "", selected: null as string | null, filter: "all" as const, favorites: new Set<number>(), covered: false };
+  const nearest = { supplied: stations, message: null };
+  assert.equal(answerLocation(here, { query: "", station: null }, { ...now, selected: "2" }), null, "found by a search, whose text is gone once the station is chosen");
+  assert.equal(answerLocation(here, { query: "", station: "1" }, { ...now, selected: "2" }), null);
+  assert.deepEqual(answerLocation(here, { query: "", station: "2" }, { ...now, selected: "2" }), nearest, "the station that was already there gives way");
+  assert.deepEqual(answerLocation(here, { query: "", station: "2" }, now), nearest, "so does a card closed since");
 });
 
 test("« Autour de moi » during a search shows the nearest station, unless something else was typed meanwhile", () => {
   const stations = [station(1, 50, { mechanical: 2 })];
-  const now = { resource: { kind: "ready", data: { stations } } as const, query: "perrache", filter: "all" as const, favorites: new Set<number>(), covered: false };
-  assert.deepEqual(answerLocation(here, "perrache", now), { supplied: stations, message: null });
-  assert.equal(answerLocation(here, "perrache", { ...now, query: "terreaux" }), null);
-  assert.equal(answerLocation(here, "perrache", { ...now, query: "" }), null);
+  const now = { resource: { kind: "ready", data: { stations } } as const, query: "perrache", selected: null as string | null, filter: "all" as const, favorites: new Set<number>(), covered: false };
+  assert.deepEqual(answerLocation(here, { query: "perrache", station: null }, now), { supplied: stations, message: null });
+  assert.equal(answerLocation(here, { query: "perrache", station: null }, { ...now, query: "terreaux" }), null);
+  assert.deepEqual(answerLocation(here, { query: "perrache", station: null }, { ...now, query: "" }), { supplied: stations, message: null }, "clearing the search is not another search");
   const page = readFileSync("components/dashboard.tsx", "utf8");
-  assert.match(page, /located\(result\.coords, query\)/, "the search of the tap");
+  assert.match(page, /located\(result\.coords, \{ query, station: chosen\?\.id \?\? null \}\)/, "the search and the station of the tap");
   assert.match(page, /if \(answer\.supplied\.length\) openStation\(answer\.supplied\[0\]\.id\);/);
   assert.match(page, /function openStation\(id: string\) \{\n\s*setQuery\(""\);\n\s*setSelected\(id\);/);
   assert.match(page, /<StationMap [^\n]*onSelect=\{openStation\}/, "a pin does the same");
