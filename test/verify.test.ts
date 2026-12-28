@@ -49,7 +49,7 @@ test("F3: the profile counts as saved only when every sent field reads back, unc
   const body = { city: "Villeurbanne", zipCode: "69100", firstName: "Claude" };
   assert.equal(profileCheck(profile, { ...profile, city: "Villeurbanne", zipCode: "69100" }, body), "applied");
   assert.equal(profileCheck(profile, profile, body), "unchanged");
-  assert.equal(profileCheck(profile, { ...profile, city: "Villeurbanne" }, body), "unknown");
+  assert.equal(profileCheck(profile, { ...profile, city: "Villeurbanne" }, body), "different");
   assert.equal(profileCheck(profile, { ...profile, address: "2 rue de la République", addressComplement: "" }, { address: { name: "2 rue de la République", complement: "" } }), "applied");
 });
 

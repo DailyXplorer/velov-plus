@@ -160,14 +160,15 @@ test("confirmation titles keep a non-breaking space before the question mark", (
 
 test("F3: profile, favourites, auto-spend, renewal and rating check the real state instead of re-offering Confirmer", () => {
   const actions = source("components/account-actions.tsx");
-  assert.match(actions, /else if \(isUncertain\(outcome\)\) await verify\(\);/);
+  assert.match(actions, /else if \(isUncertain\(outcome\)\) await verify\(false\);/);
   assert.match(actions, /\{uncertain \? <><Button variant="ghost" disabled=\{busy\} onClick=\{onClose\}>Fermer<\/Button><Button variant="secondary" pending=\{checking\} onClick=\{\(\) => void verify\(\)\}>Vérifier<\/Button><\/> : <>/);
-  for (const check of ["autoSpendCheck", "favoriteCheck", "storedProfileCheck"]) assert.match(actions, new RegExp(`check=\\{async \\(held\\) => ${check}\\(`), check);
+  for (const check of ["autoSpendCheck", "favoriteCheck"]) assert.match(actions, new RegExp(`check=\\{async \\(held\\) => ${check}\\(`), check);
+  assert.match(actions, /onDone=\{done\} check=\{check\} operationKey=\{operationKey\} meta=\{asking\.meta\}/);
   const renewal = source("components/auto-renewal.tsx");
-  assert.match(renewal, /if \(isUncertain\(outcome\)\) await resolve\(\); else setFailure\(outcome\);/);
+  assert.match(renewal, /if \(isUncertain\(outcome\)\) await resolve\(false\); else setFailure\(outcome\);/);
   assert.match(renewal, /\{uncertain && failure \? <><Button[^\n]*?>Fermer<\/Button><Button[^\n]*?>Vérifier<\/Button><\/>/);
   const rating = source("components/trip-sheet.tsx");
-  assert.match(rating, /if \(!isUncertain\(outcome\)\) return setRefused\(outcome\);\n\s+await verify\(\);/);
+  assert.match(rating, /if \(!isUncertain\(outcome\)\) return setRefused\(outcome\);\n\s+await verify\(false\);/);
   assert.match(rating, /\{operation \? <>\{!sendingHere \? <TextButton onClick=\{onLater\}>Fermer<\/TextButton> : null\}<Button variant="secondary"[^\n]*?>Vérifier<\/Button><\/> : <>/);
 });
 
@@ -204,4 +205,21 @@ test("book, unlock and rate entries are kept per account, and a held rating offe
   assert.match(sheet, /return digest \? `rate:\$\{digest\}:\$\{tripId\}` : null;/);
   assert.doesNotMatch(sheet, /`rate:\$\{trip\.id\}`/);
   assert.match(sheet, /\{operation \? <>\{!sendingHere \? <TextButton onClick=\{onLater\}>Fermer<\/TextButton> : null\}/);
+});
+
+test("coordinates typed after an uncertain change stay in the form once that change is confirmed", () => {
+  const actions = source("components/account-actions.tsx");
+  assert.match(actions, /onDone\(held\?\.meta \?\? meta\)/);
+  assert.match(actions, /if \(!asking\?\.body \|\| sameProfileChange\(saved, asking\.meta\)\) setForm\(null\);\n\s+else setNotice\(EARLIER_SAVED\);\n\s+onSaved\(\);/);
+  assert.match(actions, /const draft = form && rebaseDraft\(form\.draft, form\.from, profile\);/);
+  assert.match(actions, /if \(state === "different"\) onSaved\(\);/);
+});
+
+test("« Vérifier » that proves nothing says so instead of leaving the window unchanged", () => {
+  for (const [file, name] of [["account-actions", "verify"], ["auto-renewal", "resolve"], ["trip-sheet", "verify"]]) {
+    const code = source(`components/${file}.tsx`);
+    assert.match(code, new RegExp(`async function ${name}\\(asked = true\\)`), file);
+    assert.match(code, /else if \(settled\) setUnverified\(asked\);/, file);
+    assert.match(code, /unverified \? [^\n]*UNVERIFIED[^\n]*UNCERTAIN/, file);
+  }
 });

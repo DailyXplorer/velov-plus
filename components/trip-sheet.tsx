@@ -6,7 +6,7 @@ import { writeAboutTrip } from "./contact-support";
 import { type Outcome, type Trip, canRate, formatCountSans, formatDate, formatDuration, formatPrice } from "@/lib/models";
 import { type Stars, dismissTrip, sendStars, starLabels } from "@/lib/trip-end";
 import { browserStorage } from "@/lib/guest";
-import { UNCERTAIN, isUncertain } from "@/lib/outcome";
+import { UNCERTAIN, UNVERIFIED, isUncertain } from "@/lib/outcome";
 import { ratingCheck } from "@/lib/checks";
 import { blockedMessage, runOnce, settleHeld } from "@/lib/operations";
 import { sessionGate } from "@/lib/session-gate";
@@ -61,6 +61,7 @@ function RateBike({ trip, bikeNumber, onLater, onRated }: { trip: Trip; bikeNumb
   const [refused, setRefused] = useState<Outcome | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
+  const [unverified, setUnverified] = useState(false);
   const held = starNumbers.find((value) => value === operation?.meta.stars);
   const stars = operation ? held ?? null : chosen;
   const failure = operation ? operation.outcome : refused;
@@ -77,7 +78,7 @@ function RateBike({ trip, bikeNumber, onLater, onRated }: { trip: Trip; bikeNumb
     if (typeof outcome === "string") { const message = blockedMessage(outcome, operations.get(rateKey) !== null); if (message) setNotice(message); return; }
     if (outcome.ok) return rated();
     if (!isUncertain(outcome)) return setRefused(outcome);
-    await verify();
+    await verify(false);
   }
 
   function rated() {
@@ -86,15 +87,17 @@ function RateBike({ trip, bikeNumber, onLater, onRated }: { trip: Trip; bikeNumb
     onRated();
   }
 
-  async function verify() {
+  async function verify(asked = true) {
     if (!rateKey) return;
     const stamp = sessionGate.stamp();
+    setUnverified(false);
     setChecking(true);
     const settled = await settleHeld(operations, rateKey, async () => ratingCheck(await readDashboard(digest), trip.id));
     setChecking(false);
     if (!stamp.live()) return;
     if (settled?.kind === "done") rated();
     else if (settled?.kind === "refused") setRefused(settled.outcome);
+    else if (settled) setUnverified(asked);
   }
 
   return (
@@ -110,7 +113,7 @@ function RateBike({ trip, bikeNumber, onLater, onRated }: { trip: Trip; bikeNumb
       </div>
       <p className={`trip-rate-label${stars == null ? " is-empty" : ""}`} aria-live="polite">{stars != null ? starLabels[stars] : "Touchez une étoile"}</p>
       {failure ? (
-        <div className="trip-rate-failure" role="alert"><p className="form-error">{failure.message}</p>{uncertain ? <p className="uncertain-note">{UNCERTAIN}</p> : null}</div>
+        <div className="trip-rate-failure" role="alert"><p className="form-error">{failure.message}</p>{uncertain ? <p className="uncertain-note">{unverified ? UNVERIFIED : UNCERTAIN}</p> : null}</div>
       ) : null}
       {notice ? <p className="form-error" role="alert">{notice}</p> : null}
       <div className="trip-rate-actions">

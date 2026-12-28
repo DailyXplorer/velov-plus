@@ -12,6 +12,14 @@ export function draftOf(profile: Profile): Draft {
   return { firstName: formatName(profile.firstName), lastName: formatName(profile.lastName), address: profile.address ?? "", complement: profile.addressComplement ?? "", zipCode: profile.zipCode ?? "", city: profile.city ?? "", country: profile.country ?? "FR", phone: profile.phoneNumber ?? "" };
 }
 
+export function rebaseDraft(draft: Draft, from: Profile, to: Profile): Draft {
+  if (from === to) return draft;
+  const before = draftOf(from);
+  const next = draftOf(to);
+  for (const key of Object.keys(next) as (keyof Draft)[]) if (draft[key] !== before[key]) next[key] = draft[key];
+  return next;
+}
+
 const nameError = (field: unknown) => `Ce ${field === "firstName" ? "prénom" : "nom"} n’est pas valide. Utilisez uniquement des lettres, des espaces, des apostrophes et des traits d’union, avec ${NAME_MAX} caractères au plus.`;
 
 export function changesOf(profile: Profile, draft: Draft): { body: ProfileBody } | { error: string } | null {

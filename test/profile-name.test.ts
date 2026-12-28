@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { patchProfile } from "../lib/cyclocity.ts";
 import { type Dashboard, formatName, profileBodySchema } from "../lib/models.ts";
-import { changesOf, draftOf } from "../lib/profile-draft.ts";
+import { changesOf, draftOf, rebaseDraft } from "../lib/profile-draft.ts";
 
 const auth = { accountId: "acc-1", token: "client", identity: "user" };
 const profile: Dashboard["profile"] = {
@@ -84,4 +84,13 @@ test("names are shown with French capitalisation", () => {
   assert.equal(formatName("o'neil"), "O'Neil");
   assert.equal(formatName("élise  lefèvre "), "Élise Lefèvre");
   assert.equal(formatName(""), "");
+});
+
+test("a form left open follows the coordinates read again, except for the fields being edited", () => {
+  const typed = { ...draftOf(profile), city: "Villeurbanne" };
+  const moved = { ...profile, address: "2 place Bellecour", phoneNumber: "+33698765432" };
+  const draft = rebaseDraft(typed, profile, moved);
+  assert.deepEqual(draft, { ...draftOf(moved), city: "Villeurbanne" });
+  assert.deepEqual(changesOf(moved, draft), { body: { city: "Villeurbanne" } }, "the old address and phone never leave again");
+  assert.equal(rebaseDraft(typed, profile, profile), typed);
 });

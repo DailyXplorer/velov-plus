@@ -63,7 +63,7 @@ test("every uncertain check reads the held entry's metadata, never the dialog's 
   assert.match(actions, /check: \(held: Operation\) => Promise<Check>/);
   assert.match(actions, /settleHeld\(operations, operationKey, check\)/);
   assert.doesNotMatch(actions, /check=\{async \(\) =>/);
-  assert.match(actions, /check=\{async \(held\) => storedProfileCheck\(\(await readDashboard\(digest\)\)\.profile, held\.meta\)\}/);
+  assert.match(actions, /async function check\(held: Operation\) \{\n\s+const state = await storedProfileCheck\(\(await readDashboard\(digest\)\)\.profile, held\.meta\);/);
   assert.match(actions, /check=\{async \(held\) => autoSpendCheck\(await readDashboard\(digest\), held\.meta\.wanted === 1\)\}/);
   assert.match(actions, /check=\{async \(held\) => favoriteCheck\(await readDashboard\(digest\), station\.number, held\.meta\.wanted === 1\)\}/);
   assert.match(source("components/auto-renewal.tsx"), /settleHeld\(operations, operationKey, async \(held\) => renewalCheck\(await readDashboard\(digest\), subscriptionId, held\.meta\.wanted === 1\)\)/);
