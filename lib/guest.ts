@@ -37,6 +37,14 @@ export function saveFavorites(storage: Store | null, list: number[]) {
   try { storage?.setItem(FAVORITES_KEY, JSON.stringify(list)); } catch {}
 }
 
+export function changeFavorite(storage: Store | null, shown: number[], number: number, on: boolean): number[] {
+  let saved: string | null = null;
+  try { saved = storage?.getItem(FAVORITES_KEY) ?? null; } catch {}
+  const next = toggleFavorite(saved === null ? shown : readFavorites(storage), number, on);
+  saveFavorites(storage, next);
+  return next;
+}
+
 export function toggleFavorite(list: number[], number: number, on: boolean): number[] {
   const others = list.filter((item) => item !== number);
   return on ? [...others, number] : others;

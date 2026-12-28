@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ArrowClockwiseIcon, MapPinIcon, SignInIcon } from "./icons";
-import { browserStorage, readFavorites, saveFavorites, toggleFavorite } from "@/lib/guest";
+import { browserStorage, changeFavorite, readFavorites } from "@/lib/guest";
 import { StationsPage } from "./dashboard";
 import { SignInContext } from "./bike-actions";
 import { Brand, Button, PageHeading, SkipLink } from "./ui";
@@ -15,11 +15,7 @@ export function GuestApp({ onSignIn }: { onSignIn: () => void }) {
     reload();
     setFavorites(readFavorites(browserStorage()));
   }, [reload]);
-  const favorite = useCallback((number: number, on: boolean) => setFavorites((list) => {
-    const next = toggleFavorite(list, number, on);
-    saveFavorites(browserStorage(), next);
-    return next;
-  }), []);
+  const favorite = useCallback((number: number, on: boolean) => setFavorites((list) => changeFavorite(browserStorage(), list, number, on)), []);
 
   return (
     <SignInContext.Provider value={onSignIn}>
