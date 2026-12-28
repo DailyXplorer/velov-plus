@@ -129,7 +129,7 @@ export function AutoSpendSetting({ value, account, onChanged }: { value: boolean
   );
 }
 
-export function FavoriteButton({ station, favorite, account, onChanged }: { station: Station; favorite: boolean; account: string; onChanged: (number: number, favorite: boolean) => void }) {
+export function FavoriteButton({ station, favorite, account, onPress, onChanged }: { station: Station; favorite: boolean; account: string; onPress: () => void; onChanged: (number: number, favorite: boolean) => void }) {
   const [asking, setAsking] = useState(false);
   const star = useRef<HTMLButtonElement>(null);
   const digest = useAccountKey(account);
@@ -158,7 +158,7 @@ export function FavoriteButton({ station, favorite, account, onChanged }: { stat
 
   return (
     <>
-      <FavoriteToggle ref={star} favorite={sending ? next : favorite} pending={sending} onClick={() => void toggle()}/>
+      <FavoriteToggle ref={star} favorite={sending ? next : favorite} pending={sending} onClick={() => { onPress(); void toggle(); }}/>
       {asking ? (
         <ConfirmDialog title={next ? "Ajouter cette station à vos favoris ?" : "Retirer cette station de vos favoris ?"} onClose={() => setAsking(false)}
           operationKey={operationKey} meta={{ wanted: next ? 1 : 0 }}

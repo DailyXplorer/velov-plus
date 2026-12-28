@@ -350,7 +350,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
             {query ? null : chosen && phone ? (
               <section className="station-sheet" aria-label={chosen.name}>
                 <div className="station-sheet-heading">
-                  <StationTitle station={chosen} favorite={favorites.has(chosen.number)} account={account} onFavorite={onFavorite}/>
+                  <StationTitle station={chosen} favorite={favorites.has(chosen.number)} account={account} onPress={() => setSelected(chosen.id)} onFavorite={onFavorite}/>
                   {!chosen.open ? <span className="closed-station">Fermée</span> : null}
                   <button className="icon-button" aria-label="Fermer" onClick={() => setSelected(null)}><XIcon size={18} weight="light"/></button>
                 </div>
@@ -365,7 +365,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
               </section>
             ) : chosen ? (
               <div className="selected-station-panel">
-                <div className="station-card-heading"><StationTitle station={chosen} favorite={favorites.has(chosen.number)} account={account} onFavorite={onFavorite}/>{!chosen.open ? <span className="closed-station">Fermée</span> : null}</div>
+                <div className="station-card-heading"><StationTitle station={chosen} favorite={favorites.has(chosen.number)} account={account} onPress={() => setSelected(chosen.id)} onFavorite={onFavorite}/>{!chosen.open ? <span className="closed-station">Fermée</span> : null}</div>
                 {chosenDistance ? <p className="station-distance">{chosenDistance}</p> : null}
                 <StationNumbers station={chosen}/>
                 <Button onClick={() => openBikes(chosen)}>Voir les vélos</Button>
@@ -381,9 +381,9 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
   );
 }
 
-function StationTitle({ station, favorite, account, onFavorite }: { station: Station; favorite: boolean } & Pick<Favorites, "account" | "onFavorite">) {
+function StationTitle({ station, favorite, account, onPress, onFavorite }: { station: Station; favorite: boolean; onPress: () => void } & Pick<Favorites, "account" | "onFavorite">) {
   return (
-    <div className="station-title"><h2>{station.name}</h2>{!onFavorite ? null : account ? <FavoriteButton key={station.id} station={station} favorite={favorite} account={account} onChanged={onFavorite}/>
+    <div className="station-title"><h2>{station.name}</h2>{!onFavorite ? null : account ? <FavoriteButton key={station.id} station={station} favorite={favorite} account={account} onPress={onPress} onChanged={onFavorite}/>
       : <FavoriteToggle favorite={favorite} onClick={() => onFavorite(station.number, !favorite)}/>}</div>
   );
 }

@@ -90,6 +90,8 @@ test("the bikes shown stay those of the station that was opened, whatever become
   assert.equal(page.match(/\{bikesAt \? <StationBikes key=\{bikesAt\.id\} station=\{bikesAt\} onClose=\{\(\) => setOpened\(null\)\}\/> : null\}/g)?.length, 2);
   assert.match(page, /const bikesAt = openedStation\(stations, opened\);/);
   assert.equal(page.match(/onClick=\{\(\) => openBikes\(chosen\)\}>Voir les vélos/g)?.length, 2);
+  assert.equal(page.match(/<StationTitle [^\n]*onPress=\{\(\) => setSelected\(chosen\.id\)\}/g)?.length, 2, "a star pressed on the station shown by default keeps it too");
+  assert.match(readFileSync("components/account-actions.tsx", "utf8"), /onClick=\{\(\) => \{ onPress\(\); void toggle\(\); \}\}/);
 });
 
 test("a location that arrives under an open window changes neither the station nor the map, and says nothing", () => {
