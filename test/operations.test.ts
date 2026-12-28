@@ -87,6 +87,7 @@ test("an accepted action holds the page until what follows it is read, and a fai
   const slow = runOnce(tab, "unlock:abc:2", async () => ok, { confirmed: () => new Promise(() => {}) });
   for (let turn = 0; turn < 20; turn++) await Promise.resolve();
   assert.equal(tab.sending(), true);
+  assert.equal(CONFIRMED_LIMIT, 10_000);
   mock.timers.tick(CONFIRMED_LIMIT);
   assert.deepEqual(await slow, ok, "a reading that never answers does not hold the page for ever");
   mock.timers.reset();
