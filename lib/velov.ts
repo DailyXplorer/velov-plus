@@ -46,6 +46,7 @@ async function read<T>(path: string, schema: z.ZodType<T>, session: Session, acc
   return schema.parse(value);
 }
 
+const PAST_TRIPS = "status=FINISHED&status=ERROR&status=REVERSED";
 const reasons: Record<string, string> = { RATE_BIKE: "Vélo évalué", START_STATION_FULL: "Départ d’une station pleine", END_STATION_EMPTY: "Arrivée dans une station vide", TRIP_BONUS: "Bonus de trajet", START_TRIP_OVERFLOW: "Départ en station virtuelle", REDUCTION: "Réduction sur un trajet", BIKE_BOOKING: "Réservation d’un vélo", PROMOCODE: "Invitation d’un proche" };
 
 function normalizeBike(value: z.infer<typeof rawBike>): Bike {
@@ -162,9 +163,9 @@ export async function getTripCheck(session: Session): Promise<TripCheck> {
     const stations = ongoing?.length ? await stationsByNumber() : new Map<number, Station>();
     return { ongoing: ongoing?.map((trip) => normalizeTrip(trip, stations)) ?? null, latest: null };
   }
-  const [history, stations] = await Promise.all([trips("trips?status=FINISHED").catch(() => null), stationsByNumber()]);
+  const [history, stations] = await Promise.all([trips(`trips?${PAST_TRIPS}`).catch(() => null), stationsByNumber()]);
   if (!history) return { ongoing: null, latest: null };
-  const finished = history.map((trip) => normalizeTrip(trip, stations)).sort((left, right) => (right.endedAt ?? "").localeCompare(left.endedAt ?? ""));
+  const finished = history.map((trip) => normalizeTrip(trip, stations)).sort((left, right) => (right.endedAt ?? right.startedAt ?? "").localeCompare(left.endedAt ?? left.startedAt ?? ""));
   return { ongoing: [], latest: latestFinished(finished), recent: finished.slice(0, RECENT_TRIPS) };
 }
 
@@ -210,7 +211,7 @@ export async function getDashboard(session: Session): Promise<Dashboard> {
     read(account, rawProfile, session, "application/vnd.account.v4+json"),
     optional(read(`${account}/rewards`, rawRewards, session, "application/vnd.rewards.v5+json"), null, "Le solde de points est momentanément indisponible."),
     optional(read(`${account}/subscriptions?periods=CURRENT&typeList=ST&typeList=LT&isLocked=false`, z.array(rawSubscription), session, "application/vnd.subscription.v6+json"), null, "L’abonnement n’a pas pu être actualisé."),
-    optional(read(`${account}/trips?status=FINISHED&status=ERROR&status=REVERSED`, z.array(rawTrip), session, "application/vnd.trip.v6+json"), null, "L’historique des trajets est momentanément indisponible."),
+    optional(read(`${account}/trips?${PAST_TRIPS}`, z.array(rawTrip), session, "application/vnd.trip.v6+json"), null, "L’historique des trajets est momentanément indisponible."),
     optional(read(`${account}/trips/ongoing`, z.array(rawTrip), session, "application/vnd.trip.v6+json"), null, "Le trajet en cours n’a pas pu être vérifié."),
     optional(read(`${account}/payment`, z.object({ paymentValid: z.boolean() }), session, "application/vnd.payment.v3+json"), null, "Le moyen de paiement n’a pas pu être vérifié."),
     optional(read(`${account}/rewards/history?page=0`, z.object({ content: z.array(rawMovement) }), session, "application/vnd.rewards.v5+json"), null, "L’historique des points est momentanément indisponible."),
@@ -298,7 +299,7 @@ const stats = memo<Stats>((value) => value.complete ? 0 : PARTIAL_TTL);
 export function getStats(session: Session): Promise<Stats> {
   return stats(session.email, async () => {
     const account = `/accounts/${await accountIdOf(session)}`;
-    const history = await collectPages((page) => read(`${account}/trips?status=FINISHED&status=ERROR&status=REVERSED&page=${page}&size=${TRIP_PAGE_SIZE}`, z.array(rawTrip), session, "application/vnd.trip.v6+json"), (trip) => trip.id);
+    const history = await collectPages((page) => read(`${account}/trips?${PAST_TRIPS}&page=${page}&size=${TRIP_PAGE_SIZE}`, z.array(rawTrip), session, "application/vnd.trip.v6+json"), (trip) => trip.id);
     const movements = await collectPages((page) => read(`${account}/rewards/history?page=${page}`, z.object({ content: z.array(rawMovement) }), session, "application/vnd.rewards.v5+json").then((value) => value.content), (movement) => movement.id).catch(() => null);
     const balance = await read(`${account}/rewards`, rawRewards, session, "application/vnd.rewards.v5+json").then((value) => value.balance, () => null);
     const stationList = await getStations().then((value) => value.stations, () => []);

@@ -1,4 +1,4 @@
-import { type Booking, BOOKING_MINUTES, type Outcome, RELEASE_SECONDS, type Trip, bookResultSchema, unlockResultSchema } from "./models.ts";
+import { type Booking, BOOKING_MINUTES, type Outcome, RELEASE_DISTANCE, RELEASE_SECONDS, type Trip, bookResultSchema, unlockResultSchema } from "./models.ts";
 import { type Check, HISTORY_LAG, networkFailure, routeFailure } from "./outcome.ts";
 import type { TripCheck } from "./trip-end.ts";
 import { ACCOUNT_HEADER, accountDigest } from "./operations.ts";
@@ -25,6 +25,10 @@ export async function sendBikeAction(action: BikeAction, target: Target, send: t
   } catch (error) {
     return networkFailure(`Le serveur ne répond pas. ${MAYBE[action]}`, error, startedAt, now());
   }
+}
+
+export function warnsOfDistance(action: BikeAction, distance: number | null): boolean {
+  return action === "unlock" && distance !== null && distance > RELEASE_DISTANCE;
 }
 
 export function releaseUntil(sentAt: number, tripListed: boolean, now = Date.now()): string | null {
@@ -73,8 +77,9 @@ export function unlockCheck(trips: TripCheck, bikeNumber: number, sentAt: number
   const riding = trips.ongoing.find((trip) => trip.bikeNumber === bikeNumber);
   if (riding) return { check: "applied", tripId: riding.id };
   const finished = trips.recent ?? (trips.latest ? [trips.latest] : []);
-  if (finished.some((trip) => riddenSince(trip, bikeNumber, sentAt))) return { check: "applied", tripId: null };
-  if (trips.ongoing.length || finished.some((trip) => riddenSince(trip, null, sentAt))) return { check: "unknown", tripId: null };
+  const ridden = finished.filter((trip) => riddenSince(trip, bikeNumber, sentAt));
+  if (ridden.some((trip) => trip.endedAt || trip.status !== "ERROR")) return { check: "applied", tripId: null };
+  if (trips.ongoing.length || ridden.length || finished.some((trip) => riddenSince(trip, null, sentAt))) return { check: "unknown", tripId: null };
   return { check: "unchanged", tripId: null };
 }
 
@@ -93,4 +98,11 @@ export function bookingCheck(bookings: Booking[] | null, bikeNumber: number, sen
   if (bookings.some((booking) => booking.bikeNumber === bikeNumber)) return "applied";
   if (bookings.some((booking) => booking.bikeNumber === null)) return "unknown";
   return now - sentAt >= BOOKING_MINUTES * 60_000 ? "lapsed" : "unchanged";
+}
+
+export async function readBookingCheck(bikeNumber: number, sentAt: number, bookings: () => Promise<Booking[]>, trips: () => Promise<TripCheck>, now: () => number = Date.now): Promise<Check> {
+  const check = bookingCheck(await bookings(), bikeNumber, sentAt, now());
+  if (check !== "unchanged") return check;
+  const ridden = unlockCheck(await trips(), bikeNumber, sentAt).check;
+  return ridden === "applied" ? "lapsed" : ridden;
 }

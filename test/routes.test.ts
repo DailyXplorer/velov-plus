@@ -219,3 +219,15 @@ test("a login answered with someone else’s identity token is refused", async (
   await assert.rejects(attempt(() => "another-nonce"), { code: "protocol" });
   assert.equal((await attempt((nonce) => nonce)).tokens.refresh_token, "refresh");
 });
+
+test("the trips read after an uncertain unlock include the ones cancelled or in error", async () => {
+  const past = `/accounts/${ACCOUNT}/trips?status=FINISHED&status=ERROR&status=REVERSED`;
+  answers = {
+    [`/accounts/${ACCOUNT}/trips/ongoing`]: [],
+    [past]: [{ id: "t-1", status: "FINISHED", bikeNumber: 111, startDateTime: "2026-10-29T11:00:00", endDateTime: "2026-10-29T11:10:00" }, { id: "t-2", status: "ERROR", bikeNumber: 20449, startDateTime: "2026-10-29T12:00:10" }]
+  };
+  const body = await (await current.GET(await request("/api/trips/current"))).json();
+  assert.ok(reads.some((url) => url.endsWith(past)));
+  assert.deepEqual(body.recent.map((trip: { id: string }) => trip.id), ["t-2", "t-1"], "a ride without an end counts from its start");
+  assert.equal(body.latest.id, "t-1", "only a finished ride is offered for rating");
+});

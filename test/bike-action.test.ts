@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, test } from "node:test";
-import { pollUnlock, sendBikeAction } from "../lib/bike-action.ts";
+import { pollUnlock, readBookingCheck, sendBikeAction, unlockCheck, warnsOfDistance } from "../lib/bike-action.ts";
+import type { Booking, Trip } from "../lib/models.ts";
+import type { TripCheck } from "../lib/trip-end.ts";
 import { ACCOUNT_HEADER, ACTION_TIMEOUT, accountDigest } from "../lib/operations.ts";
 import { isUncertain } from "../lib/outcome.ts";
 
@@ -88,4 +90,35 @@ test("the bike sheet polls an uncertain unlock and lets the dock watch follow it
   assert.match(source, /if \(outcome\.httpStatus === 401\) \{ setStep\(\{ kind: "sending", action \}\); await account\?\.recheck\(\); \}\n\s+if \(!stamp\.live\(\)\) return;/, "a 401 reads the account again, which signs out only if the session is really over");
   assert.match(source, /setFailure\(outcome\.code === "expired" \? \{ \.\.\.outcome, message: SESSION_RENEWED \} : outcome\);/);
   assert.match(readFileSync(new URL("../components/companion.tsx", import.meta.url), "utf8"), /recheck: loadDashboard \}\)/);
+});
+
+test("an unlock is proved by a ride of this bike cancelled afterwards, never by an error without an end", () => {
+  const sentAt = Date.parse("2026-10-29T12:00:00Z");
+  const ride = (status: string, endedAt: string | null, bikeNumber = 20449) => ({ id: "t-1", status, startedAt: "2026-10-29T12:00:10Z", endedAt, bikeNumber }) as Trip;
+  const check = (trip: Trip) => unlockCheck({ ongoing: [], latest: null, recent: [trip] }, 20449, sentAt).check;
+  assert.equal(check(ride("REVERSED", "2026-10-29T12:05:00Z")), "applied");
+  assert.equal(check(ride("ERROR", "2026-10-29T12:05:00Z")), "applied");
+  assert.equal(check(ride("ERROR", null)), "unknown");
+  assert.equal(check(ride("ERROR", null, 111)), "unchanged");
+});
+
+test("a booking used before its fifteen minutes are over is never said to be unrecorded", async () => {
+  const sentAt = Date.parse("2026-10-29T12:00:00Z");
+  const now = () => sentAt + 5 * 60_000;
+  const ride = { id: "t-1", status: "FINISHED", startedAt: "2026-10-29T12:01:00Z", endedAt: "2026-10-29T12:04:00Z", bikeNumber: 20449 } as Trip;
+  const booking = { id: "b", bikeNumber: 20449 } as Booking;
+  let reads = 0;
+  const after = (trips: TripCheck, bookings: Booking[] = []) => readBookingCheck(20449, sentAt, async () => bookings, async () => { reads += 1; return trips; }, now);
+  assert.equal(await after({ ongoing: [], latest: null }, [booking]), "applied");
+  assert.equal(reads, 0, "a booking still listed needs no other reading");
+  assert.equal(await after({ ongoing: [], latest: ride, recent: [ride] }), "lapsed");
+  assert.equal(await after({ ongoing: [{ ...ride, endedAt: null }], latest: null }), "lapsed");
+  assert.equal(await after({ ongoing: null, latest: null }), "unknown");
+  assert.equal(await after({ ongoing: [], latest: { ...ride, bikeNumber: 111 }, recent: [{ ...ride, bikeNumber: 111 }] }), "unchanged");
+});
+
+test("the warning about distance shows past 200 metres, for an unlock only, and never without a position", () => {
+  assert.deepEqual([201, 200, 0, null].map((distance) => warnsOfDistance("unlock", distance)), [true, false, false, false]);
+  assert.equal(warnsOfDistance("book", 5_000), false);
+  assert.match(readFileSync(new URL("../components/bike-actions.tsx", import.meta.url), "utf8"), /const far = warnsOfDistance\(action, distance\);[\s\S]*\{far \? <p className="bike-action-far" role="alert">/);
 });

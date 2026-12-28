@@ -6,7 +6,7 @@ import { BicycleIcon, ClockIcon, type Icon, LetterCirclePIcon, LockOpenIcon, Tim
 import { BOOKING_MINUTES, BOOKING_POINTS, RELEASE_DISTANCE, RELEASE_SECONDS, type Booking, type Outcome, type Trip, bookingSchema, formatDate } from "@/lib/models";
 import { haversine } from "@/lib/geo";
 import { SESSION_RENEWED, UNVERIFIED, isUncertain, refusesBike } from "@/lib/outcome";
-import { type Ride, bookingCheck, pollUnlock, releaseUntil, rideAfter, rideMessage, sendBikeAction, unlockCheck } from "@/lib/bike-action";
+import { type Ride, pollUnlock, readBookingCheck, releaseUntil, rideAfter, rideMessage, sendBikeAction, unlockCheck, warnsOfDistance } from "@/lib/bike-action";
 import { tripCheckSchema } from "@/lib/trip-end";
 import { ACCOUNT_HEADER, blockedMessage, runOnce, settleHeld } from "@/lib/operations";
 import { sessionGate } from "@/lib/session-gate";
@@ -87,7 +87,7 @@ function useKnownDistance(place: Place) {
 
 function Confirm({ action, place, failure, uncertain, onCancel, onClose, onConfirm, onVerify, onOther, sending, checking, children }: { action: Action; place: Place; failure: Outcome | null; uncertain: boolean; onCancel: () => void; onClose: () => void; onConfirm: () => void; onVerify: () => void; onOther?: () => void; sending: boolean; checking: boolean; children: ReactNode }) {
   const distance = useKnownDistance(place);
-  const far = distance != null && distance > RELEASE_DISTANCE;
+  const far = warnsOfDistance(action, distance);
   if (failure && uncertain) return (
     <>
       <p className="bike-action-question">{action === "book" ? "Vérifiez votre réservation" : "Vérifiez le déverrouillage"}</p>
@@ -113,7 +113,7 @@ function Confirm({ action, place, failure, uncertain, onCancel, onClose, onConfi
       <p className="bike-action-question">{action === "book" ? "Réserver ce vélo ?" : `Déverrouiller le vélo ${place.bikeNumber} ?`}</p>
       {action === "book" ? <p className="bike-action-note">Vous gardez ce vélo pendant {BOOKING_MINUTES} minutes en échange de {BOOKING_POINTS} points.</p>
         : <><p className="bike-action-place">{place.stationName} · Borne {place.standNumber}</p><p className="bike-action-note bike-action-warning">Vous aurez ensuite {RELEASE_SECONDS} secondes pour appuyer sur le bouton de la borne et retirer le vélo.</p></>}
-      {action === "unlock" && far ? <p className="bike-action-far" role="alert"><WarningIcon size={16} weight="bold" aria-hidden="true"/>Vous semblez être à plus de {RELEASE_DISTANCE} m de la station. Si quelqu’un d’autre prend le vélo, le trajet vous sera facturé.</p> : null}
+      {far ? <p className="bike-action-far" role="alert"><WarningIcon size={16} weight="bold" aria-hidden="true"/>Vous semblez être à plus de {RELEASE_DISTANCE} m de la station. Si quelqu’un d’autre prend le vélo, le trajet vous sera facturé.</p> : null}
       {children}
       <div className="bike-action-buttons">
         <Button variant="ghost" disabled={sending} onClick={onCancel}>Annuler</Button>
@@ -204,8 +204,9 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
     const settled = await settleHeld(operations, key, async (held) => {
       const bikeNumber = Number(held.meta.bikeNumber ?? place.bikeNumber);
       const sentAt = Number(held.meta.sentAt ?? held.at);
-      if (action === "book") return bookingCheck(await accountJson("/api/bookings", z.array(bookingSchema), "", sender), bikeNumber, sentAt);
-      const found = unlockCheck(await accountJson("/api/trips/current", tripCheckSchema, "", sender), bikeNumber, sentAt);
+      const trips = () => accountJson("/api/trips/current", tripCheckSchema, "", sender);
+      if (action === "book") return readBookingCheck(bikeNumber, sentAt, () => accountJson("/api/bookings", z.array(bookingSchema), "", sender), trips);
+      const found = unlockCheck(await trips(), bikeNumber, sentAt);
       tripId = found.tripId;
       return found.check;
     });

@@ -158,7 +158,7 @@ test("a ride that is already over when the check finds it is announced as over",
   assert.match(source("components/bike-actions.tsx"), /tripId = found\.tripId;/);
 });
 
-test("F3: an uncertain booking is settled by the bookings list only", () => {
+test("F3: an uncertain booking is settled by the bookings list", () => {
   const booking = (bikeNumber: number | null) => ({ id: "b", stationNumber: 2002, stationName: "Bellecour", standNumber: 12, bikeNumber, endsAt: null, lat: null, lon: null }) satisfies Booking;
   const sentAt = Date.parse("2026-10-29T12:00:00Z");
   const soon = sentAt + 5 * 60_000;
@@ -168,8 +168,9 @@ test("F3: an uncertain booking is settled by the bookings list only", () => {
   assert.equal(bookingCheck([booking(null)], 20449, sentAt, soon), "unknown");
   assert.equal(bookingCheck(null, 20449, sentAt, soon), "unknown");
   const bike = source("components/bike-actions.tsx");
-  assert.match(bike, /bookingCheck\(await accountJson\("\/api\/bookings", z\.array\(bookingSchema\), "", sender\), bikeNumber, sentAt\)/);
-  assert.match(bike, /unlockCheck\(await accountJson\("\/api\/trips\/current", tripCheckSchema, "", sender\), bikeNumber, sentAt\)/);
+  assert.match(bike, /const trips = \(\) => accountJson\("\/api\/trips\/current", tripCheckSchema, "", sender\);/);
+  assert.match(bike, /readBookingCheck\(bikeNumber, sentAt, \(\) => accountJson\("\/api\/bookings", z\.array\(bookingSchema\), "", sender\), trips\)/);
+  assert.match(bike, /unlockCheck\(await trips\(\), bikeNumber, sentAt\)/);
   assert.match(bike, /const sentAt = Number\(held\.meta\.sentAt \?\? held\.at\);/);
 });
 
@@ -410,7 +411,7 @@ test("F1/F3: booking and unlock are tracked in the shared store or not sent at a
 
 test("F3: a failed trip history read is unknown, never proof that the unlock did nothing", async () => {
   const velov = source("lib/velov.ts");
-  assert.match(velov, /trips\("trips\?status=FINISHED"\)\.catch\(\(\) => null\)/);
+  assert.match(velov, /trips\(`trips\?\$\{PAST_TRIPS\}`\)\.catch\(\(\) => null\)/);
   assert.match(velov, /if \(!history\) return \{ ongoing: null, latest: null \};/);
   assert.doesNotMatch(/export async function getTripCheck[\s\S]*?\n\}/.exec(velov)![0], /\.catch\(\(\) => \[\]\)/);
   const at = Date.parse("2026-10-29T12:00:00Z");
