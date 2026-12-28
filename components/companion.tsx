@@ -361,7 +361,7 @@ export function Companion({ start }: { start: StartMode }) {
           </Modal>
         ) : null}
         {unlocking ? <UnlockModal booking={unlocking} onClose={() => setUnlocking(null)} onOther={() => findBike(unlocking.stationNumber)}/> : null}
-        {released ? <ReleaseSheet release={released} onClose={() => setReleased(null)}/> : null}
+        {released ? <ReleaseSheet release={released} riding={state.kind === "ready" && Boolean(state.data.ongoing?.some((trip) => trip.bikeNumber === released.place.bikeNumber))} onClose={() => setReleased(null)}/> : null}
         {ended ? <TripEndedSheet trip={ended} onClose={() => setEnded(null)}/> : null}
       </div>
     </BookingsContext.Provider>

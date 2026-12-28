@@ -6,7 +6,7 @@ import { BicycleIcon, ClockIcon, type Icon, LetterCirclePIcon, LockOpenIcon, Tim
 import { BOOKING_MINUTES, BOOKING_POINTS, RELEASE_DISTANCE, RELEASE_SECONDS, type Booking, type Outcome, type Trip, bookingSchema, formatDate } from "@/lib/models";
 import { haversine } from "@/lib/geo";
 import { UNVERIFIED, isUncertain, refusesBike } from "@/lib/outcome";
-import { bookingCheck, pollUnlock, releaseUntil, rideMessage, sendBikeAction, unlockCheck } from "@/lib/bike-action";
+import { bookingCheck, pollUnlock, releaseUntil, rideAfter, rideMessage, sendBikeAction, unlockCheck } from "@/lib/bike-action";
 import { tripCheckSchema } from "@/lib/trip-end";
 import { ACCOUNT_HEADER, blockedMessage, runOnce, settleHeld } from "@/lib/operations";
 import { sessionGate } from "@/lib/session-gate";
@@ -158,12 +158,12 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
 
   if (!account) return <p className="bike-action-signin">{signIn}</p>;
 
-  function finished(action: Action, tripId: string | null, sentAt: number | null) {
+  function finished(action: Action, { left, tripId }: { left: boolean; tripId: string | null }, sentAt: number | null) {
     account?.changed();
     if (action === "book") toaster.confirm(`Le vélo ${place.bikeNumber} vous est réservé pendant ${BOOKING_MINUTES}\u00a0minutes à la borne ${place.standNumber}.`);
     else {
       account?.unlocked(tripId, place.bikeNumber);
-      const until = sentAt === null ? null : releaseUntil(sentAt, tripId !== null);
+      const until = sentAt === null ? null : releaseUntil(sentAt, left);
       if (until) account?.released({ place, until });
       else toaster.confirm(rideMessage(place.bikeNumber, tripId));
     }
@@ -174,14 +174,19 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
     setFailure(null);
     setNotice(null);
     const key = keyOf(action);
-    if (!key) { setNotice(ACCOUNT_LOADING); return; }
+    if (!key || !digest) { setNotice(ACCOUNT_LOADING); return; }
     const stamp = sessionGate.stamp();
     const sentAt = Date.now();
     const outcome = await runOnce(operations, key, () => sendBikeAction(action, { ...place, account: account?.email ?? null }), { keep: true, meta: { stationNumber: place.stationNumber, standNumber: place.standNumber, bikeNumber: place.bikeNumber } });
     if (!stamp.live()) return;
     if (typeof outcome === "string") { setNotice(blockedMessage(outcome, operations.get(key) !== null)); return; }
     if (outcome.httpStatus === 401) { account?.expired(); return; }
-    if (outcome.ok) return finished(action, "ongoing" in outcome ? outcome.ongoing?.[0]?.id ?? null : null, sentAt);
+    if (outcome.ok) {
+      setStep({ kind: "sending", action });
+      const ride = action === "book" ? { left: false, tripId: null } : await rideAfter("ongoing" in outcome ? outcome.ongoing ?? null : null, place.bikeNumber, sentAt, () => accountJson("/api/trips/current", tripCheckSchema, "", { [ACCOUNT_HEADER]: digest }));
+      if (stamp.live()) finished(action, ride, sentAt);
+      return;
+    }
     setFailure(outcome);
     setStep({ kind: "confirm", action });
     if (action === "book" && isUncertain(outcome)) account?.changed();
@@ -205,7 +210,7 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
     });
     setChecking(false);
     if (!stamp.live()) return settled?.kind !== "uncertain";
-    if (settled?.kind === "done") finished(action, tripId, null);
+    if (settled?.kind === "done") finished(action, { left: true, tripId }, null);
     else if (settled?.kind === "refused") {
       setFailure(settled.outcome);
       setStep({ kind: "confirm", action });
@@ -265,8 +270,10 @@ export function UnlockModal({ booking, onClose, onOther }: { booking: Booking; o
 
 const RING = 2 * Math.PI * 54;
 
-export function ReleaseSheet({ release: { place, until }, onClose }: { release: Release; onClose: () => void }) {
+export function ReleaseSheet({ release: { place, until }, riding, onClose }: { release: Release; riding: boolean; onClose: () => void }) {
   const left = useSecondsLeft(until) ?? 0;
+  const gone = riding && !left;
+  useEffect(() => { if (gone) onClose(); }, [gone, onClose]);
   return (
     <Modal titleId="release-title" onClose={onClose}>
       <div className="modal-heading">

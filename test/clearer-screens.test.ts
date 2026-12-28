@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, mock, test } from "node:test";
-import { releaseUntil } from "../lib/bike-action.ts";
+import { releaseUntil, rideAfter } from "../lib/bike-action.ts";
 import { assessBikes } from "../lib/bike-score.ts";
-import { bikeSchema, stationTitle } from "../lib/models.ts";
+import { type Trip, bikeSchema, stationTitle } from "../lib/models.ts";
 import { STALE_AFTER, isStale } from "../lib/refresh-gate.ts";
 import { createToaster, favoriteSaved, favoriteUnsure } from "../lib/toast.ts";
 
@@ -74,9 +74,10 @@ test("the ongoing trip follows every page and leads to the free stands", () => {
 
 test("the countdown follows a clear answer only and starts at the send: a trip found by the check means the bike is already out", () => {
   const bike = source("components/bike-actions.tsx");
-  assert.match(bike, /const until = sentAt === null \? null : releaseUntil\(sentAt, tripId !== null\);\n\s+if \(until\) account\?\.released\(\{ place, until \}\);\n\s+else toaster\.confirm\(rideMessage\(place\.bikeNumber, tripId\)\);/);
-  assert.match(bike, /if \(settled\?\.kind === "done"\) finished\(action, tripId, null\);/);
-  assert.match(bike, /if \(outcome\.ok\) return finished\(action, "ongoing" in outcome \? outcome\.ongoing\?\.\[0\]\?\.id \?\? null : null, sentAt\);/);
+  assert.match(bike, /const until = sentAt === null \? null : releaseUntil\(sentAt, left\);\n\s+if \(until\) account\?\.released\(\{ place, until \}\);\n\s+else toaster\.confirm\(rideMessage\(place\.bikeNumber, tripId\)\);/);
+  assert.match(bike, /if \(settled\?\.kind === "done"\) finished\(action, \{ left: true, tripId \}, null\);/);
+  assert.match(bike, /setStep\(\{ kind: "sending", action \}\);\n\s+const ride = action === "book" \? [^\n]*await rideAfter\([^\n]*place\.bikeNumber, sentAt, \(\) => accountJson\("\/api\/trips\/current"/);
+  assert.match(bike, /if \(stamp\.live\(\)\) finished\(action, ride, sentAt\);/);
   assert.match(bike, /const sentAt = Date\.now\(\);\n\s+const outcome = await runOnce\(/);
 });
 
@@ -88,6 +89,26 @@ test("a clear answer read after the 60 seconds says that the delay has passed, u
   assert.equal(releaseUntil(sent, false, sent + 61_000), end, "nothing proves that the bike left the dock");
   assert.equal(releaseUntil(sent, true, sent + 60_000), null, "the bike has left the dock");
   assert.match(source("components/bike-actions.tsx"), /left \? "Le vélo est déverrouillé" : "Le délai est dépassé"/);
+});
+
+test("an answer read too late reads the trips again before it says that the delay has passed", async () => {
+  const sent = Date.parse("2026-10-29T12:00:00Z");
+  const trip = (id: string, bikeNumber: number, more: Partial<Trip> = {}) => ({ id, bikeNumber, startedAt: "2026-10-29T12:00:20Z", endedAt: null, ...more }) as Trip;
+  const late = () => sent + 240_000;
+  const read = (ongoing: Trip[] | null, latest: Trip | null = null) => async () => ({ ongoing, latest });
+  const unread = async () => { throw new Error("read"); };
+  assert.deepEqual(await rideAfter([trip("t-1", 20449)], 20449, sent, unread, late), { left: true, tripId: "t-1" });
+  assert.deepEqual(await rideAfter([], 20449, sent, unread, () => sent + 12_000), { left: false, tripId: null }, "in time, the countdown opens at once");
+  assert.deepEqual(await rideAfter([], 20449, sent, read([trip("t-1", 20449)]), late), { left: true, tripId: "t-1" }, "the list came with the answer, before the bike left");
+  assert.deepEqual(await rideAfter([], 20449, sent, read([], trip("t-1", 20449, { endedAt: "2026-10-29T12:03:00Z" })), late), { left: true, tripId: null }, "the ride is already over");
+  assert.deepEqual(await rideAfter([], 20449, sent, read([], trip("t-0", 20449, { startedAt: "2026-10-29T11:56:00Z", endedAt: "2026-10-29T11:59:00Z" })), late), { left: false, tripId: null }, "a ride that ended before the unlock proves nothing");
+  assert.deepEqual(await rideAfter([], 20449, sent, unread, late), { left: false, tripId: null });
+  assert.deepEqual(await rideAfter([trip("t-9", 11111)], 20449, sent, read([trip("t-9", 11111)]), late), { left: false, tripId: null }, "the trip of another bike proves nothing");
+});
+
+test("« Le délai est dépassé » never stays over a trip that has started", () => {
+  assert.match(source("components/bike-actions.tsx"), /const gone = riding && !left;\n\s+useEffect\(\(\) => \{ if \(gone\) onClose\(\); \}, \[gone, onClose\]\);/);
+  assert.match(source("components/companion.tsx"), /riding=\{state\.kind === "ready" && Boolean\(state\.data\.ongoing\?\.some\(\(trip\) => trip\.bikeNumber === released\.place\.bikeNumber\)\)\}/);
 });
 
 test("a refused unlock from the booking banner leads to the station of the booking, where the other bikes are", () => {
