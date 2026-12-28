@@ -13,7 +13,7 @@ import { type AutoSpendResult, type BookBody, type BookResult, type Bike, type B
 import { API, BASE, BROWSER_AGENT, bookingRows, lenient, normalizeTrip, patchAutoRenewal, patchAutoSpend, patchProfile, postBooking, postPeriodReport, postRating, postRelease, putStationBookmark, rawBooking, rawTrip, refusal, utcDate } from "./cyclocity";
 import { VelovError } from "./auth-protocol";
 import { memo } from "./memo";
-import { type TripCheck, latestFinished } from "./trip-end";
+import { RECENT_TRIPS, type TripCheck, latestFinished } from "./trip-end";
 import { buildStats, collectPages, statsTtl, type Stats } from "./stats";
 import { type RewardsHistory, historySince, signedAmount } from "./operations";
 import { appToken, fetchTransient, getStations, getWithAppToken } from "./upstream";
@@ -164,7 +164,8 @@ export async function getTripCheck(session: Session): Promise<TripCheck> {
   }
   const [history, stations] = await Promise.all([trips("trips?status=FINISHED").catch(() => null), stationsByNumber()]);
   if (!history) return { ongoing: null, latest: null };
-  return { ongoing: [], latest: latestFinished(history.map((trip) => normalizeTrip(trip, stations))) };
+  const finished = history.map((trip) => normalizeTrip(trip, stations)).sort((left, right) => (right.endedAt ?? "").localeCompare(left.endedAt ?? ""));
+  return { ongoing: [], latest: latestFinished(finished), recent: finished.slice(0, RECENT_TRIPS) };
 }
 
 export async function rateTrip(session: Session, tripId: string, body: RateBody): Promise<Outcome> {

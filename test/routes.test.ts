@@ -8,6 +8,7 @@ import { accessToken, certsAnswer } from "./fixtures/account.ts";
 register("./fixtures/app-loader.mjs", import.meta.url);
 const stats = await import("../app/api/stats/route.ts");
 const receipts = await import("../app/api/account/receipts/route.ts");
+const current = await import("../app/api/trips/current/route.ts");
 const { ACCOUNT_HEADER, accountDigest } = await import("../lib/operations.ts");
 
 const ACCOUNT = "3f0b1c52-7a57-4c42-9a29-0d6f0a5f3c11";
@@ -53,4 +54,15 @@ test("a receipt asked for another account is refused before anything is sent", a
   assert.deepEqual(await response.json(), changed);
   assert.deepEqual(reads, []);
   assert.deepEqual(writes, []);
+});
+
+test("the trips read after an uncertain unlock name the last rides, not only the latest one", async () => {
+  const ride = (id: string, bikeNumber: number, from: string, to: string) => ({ id, status: "FINISHED", bikeNumber, startDateTime: from, endDateTime: to });
+  answers = {
+    [`/accounts/${ACCOUNT}/trips/ongoing`]: [],
+    [`/accounts/${ACCOUNT}/trips?status=FINISHED`]: [ride("t-1", 20449, "2026-10-29T12:00:10", "2026-10-29T12:05:00"), ride("t-2", 111, "2026-10-29T12:10:00", "2026-10-29T12:20:00")]
+  };
+  const body = await (await current.GET(await request("/api/trips/current"))).json();
+  assert.equal(body.latest.id, "t-2");
+  assert.deepEqual(body.recent.map((trip: { id: string }) => trip.id), ["t-2", "t-1"]);
 });

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { type Outcome, type RateBody, type Trip, canRate, outcomeSchema, tripSchema } from "./models.ts";
 import { HISTORY_LAG, networkFailure, routeFailure } from "./outcome.ts";
-import { START_SLACK } from "./bike-action.ts";
+import { riddenSince } from "./bike-action.ts";
 import { ACCOUNT_HEADER } from "./operations.ts";
 
 export type Stars = 1 | 2 | 3 | 4 | 5;
@@ -62,7 +62,8 @@ export function greetingOf(data: { trips: Trip[] | null; ongoing: Trip[] | null 
   return { done: true, trip: tripToGreet(data.trips, storage, now) };
 }
 
-export const tripCheckSchema = z.object({ ongoing: z.array(tripSchema).nullable(), latest: tripSchema.nullable() });
+export const RECENT_TRIPS = 20;
+export const tripCheckSchema = z.object({ ongoing: z.array(tripSchema).nullable(), latest: tripSchema.nullable(), recent: z.array(tripSchema).optional() });
 export type TripCheck = z.infer<typeof tripCheckSchema>;
 
 export function sameTrips(left: Trip[] | null, right: Trip[]): boolean {
@@ -87,7 +88,7 @@ export type DockWatchDeps = {
 type Unlock = { bikeNumber: number | null; since: number; asked: number };
 
 function endedSince(unlock: Unlock, trip: Trip): boolean {
-  return unlock.bikeNumber !== null && trip.bikeNumber === unlock.bikeNumber && trip.startedAt !== null && Date.parse(trip.startedAt) >= unlock.since - START_SLACK;
+  return unlock.bikeNumber !== null && riddenSince(trip, unlock.bikeNumber, unlock.since);
 }
 
 export function createDockWatch({ check, docked, listed, visible, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }: DockWatchDeps) {

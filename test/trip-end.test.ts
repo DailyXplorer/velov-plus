@@ -513,6 +513,15 @@ test("an older ride of another bike does not answer for the bike unlocked last",
   assert.deepEqual(h.docked, []);
 });
 
+test("the ride that ended just before an unlock of the same bike is not announced as this one", async () => {
+  const h = harness();
+  h.watch.follow(null, 20449);
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(none(trip("before", "2026-10-29T11:59:00Z", { startedAt: "2026-10-29T11:57:00Z", bikeNumber: 20449 })));
+  assert.deepEqual(h.docked, []);
+  assert.equal(h.watch.active, true);
+});
+
 test("a ride that starts and docks while the page is hidden still ends with « Trajet terminé »", async () => {
   const h = harness();
   await h.setVisible(false);

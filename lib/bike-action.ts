@@ -1,4 +1,4 @@
-import { type Booking, type Outcome, RELEASE_SECONDS, type Trip, bookResultSchema, unlockResultSchema } from "./models.ts";
+import { type Booking, BOOKING_MINUTES, type Outcome, RELEASE_SECONDS, type Trip, bookResultSchema, unlockResultSchema } from "./models.ts";
 import { type Check, HISTORY_LAG, networkFailure, routeFailure } from "./outcome.ts";
 import type { TripCheck } from "./trip-end.ts";
 import { ACCOUNT_HEADER, accountDigest } from "./operations.ts";
@@ -63,12 +63,18 @@ export function pollUnlock(check: () => Promise<boolean>, at: number, now: () =>
   return () => { stopped = true; clearTimeout(timer); };
 }
 
-export function unlockCheck(trips: TripCheck, bikeNumber: number, at: number): { check: Check; tripId: string | null } {
+export function riddenSince(trip: Trip, bikeNumber: number | null, sentAt: number): boolean {
+  if (trip.bikeNumber !== bikeNumber || !trip.startedAt || Date.parse(trip.startedAt) < sentAt - START_SLACK) return false;
+  return !trip.endedAt || Date.parse(trip.endedAt) >= sentAt;
+}
+
+export function unlockCheck(trips: TripCheck, bikeNumber: number, sentAt: number): { check: Check; tripId: string | null } {
   if (trips.ongoing === null) return { check: "unknown", tripId: null };
   const riding = trips.ongoing.find((trip) => trip.bikeNumber === bikeNumber);
   if (riding) return { check: "applied", tripId: riding.id };
-  const latest = trips.latest;
-  if (!trips.ongoing.length && latest?.bikeNumber === bikeNumber && latest.startedAt && Date.parse(latest.startedAt) >= at - START_SLACK) return { check: "applied", tripId: null };
+  const finished = trips.recent ?? (trips.latest ? [trips.latest] : []);
+  if (finished.some((trip) => riddenSince(trip, bikeNumber, sentAt))) return { check: "applied", tripId: null };
+  if (trips.ongoing.length || finished.some((trip) => riddenSince(trip, null, sentAt))) return { check: "unknown", tripId: null };
   return { check: "unchanged", tripId: null };
 }
 
@@ -79,9 +85,7 @@ export async function rideAfter(ongoing: Trip[] | null, bikeNumber: number, sent
   const listed = ride({ ongoing, latest: null });
   if (listed.left || now() < sentAt + RELEASE_SECONDS * 1_000) return listed;
   const trips = await read().catch(() => null);
-  if (!trips) return listed;
-  const over = trips.latest?.endedAt ? Date.parse(trips.latest.endedAt) >= sentAt : false;
-  return ride({ ongoing: trips.ongoing, latest: over ? trips.latest : null });
+  return trips ? ride(trips) : listed;
 }
 
 export function bookingCheck(bookings: Booking[] | null, bikeNumber: number): Check {

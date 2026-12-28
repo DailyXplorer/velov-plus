@@ -97,7 +97,7 @@ test("F4: a late check of an older operation cannot clear a newer one with the s
   assert.equal(tab.get("unlock:20449")?.status, "uncertain");
 });
 
-const trip = (id: string, bikeNumber: number, startedAt: string) => ({ id, bikeNumber, startedAt }) as Trip;
+const trip = (id: string, bikeNumber: number | null, startedAt: string) => ({ id, bikeNumber, startedAt }) as Trip;
 
 test("F3: an uncertain unlock stays held until the trips prove it, then the targeted check settles it", async () => {
   let clock = Date.parse("2026-10-29T12:00:00Z");
@@ -113,12 +113,28 @@ test("F3: an uncertain unlock stays held until the trips prove it, then the targ
   assert.deepEqual(unlockCheck({ ongoing: [trip("t-1", 20449, "2026-10-29T12:00:05Z")], latest: null }, 20449, at), { check: "applied", tripId: "t-1" });
   assert.deepEqual(unlockCheck({ ongoing: [], latest: trip("t-2", 20449, "2026-10-29T12:00:05Z") }, 20449, at), { check: "applied", tripId: null }, "a short ride already docked");
   assert.deepEqual(unlockCheck({ ongoing: [], latest: trip("t-0", 20449, "2026-10-20T08:00:00Z") }, 20449, at), { check: "unchanged", tripId: null }, "an older ride on the same bike proves nothing");
-  assert.deepEqual(unlockCheck({ ongoing: [trip("t-3", 111, "2026-10-29T12:00:05Z")], latest: null }, 20449, at), { check: "unchanged", tripId: null });
+  for (const bikeNumber of [111, null]) assert.deepEqual(unlockCheck({ ongoing: [trip("t-3", bikeNumber, "2026-10-29T12:00:05Z")], latest: null }, 20449, at), { check: "unknown", tripId: null }, "the history is not read while a ride goes on");
   assert.deepEqual(unlockCheck({ ongoing: null, latest: null }, 20449, at), { check: "unknown", tripId: null });
   const recent = createOperations(() => storage, () => at + HISTORY_LAG - 1, () => locks);
   assert.equal((await settleHeld(recent, "unlock:20449", async () => "unchanged", () => at + HISTORY_LAG - 1))?.kind, "uncertain", "no trip yet, but still inside the dock window");
   assert.deepEqual(await settleHeld(tab, "unlock:20449", async () => "unchanged", () => clock), { kind: "refused", outcome: { ...noAnswer("Le serveur ne répond pas."), message: NOT_APPLIED } });
   assert.equal(tab.get("unlock:20449"), null);
+});
+
+test("the ride made with the same bike just before the unlock never confirms it", () => {
+  const at = Date.parse("2026-10-29T10:04:00Z");
+  const before = { ...trip("t-0", 20449, "2026-10-29T10:00:00Z"), endedAt: "2026-10-29T10:02:00Z" };
+  assert.equal(unlockCheck({ ongoing: [], latest: before, recent: [before] }, 20449, at).check, "unchanged");
+  assert.equal(unlockCheck({ ongoing: [], latest: { ...before, endedAt: "2026-10-29T10:04:30Z" } }, 20449, at).check, "applied", "the clocks may differ by a few minutes");
+});
+
+test("an unlock followed by a ride on another bike is still found in the history", () => {
+  const at = Date.parse("2026-10-29T12:00:00Z");
+  const asked = { ...trip("t-1", 20449, "2026-10-29T12:00:10Z"), endedAt: "2026-10-29T12:05:00Z" };
+  const other = { ...trip("t-2", 111, "2026-10-29T12:10:00Z"), endedAt: "2026-10-29T12:20:00Z" };
+  assert.deepEqual(unlockCheck({ ongoing: [], latest: other, recent: [other, asked] }, 20449, at), { check: "applied", tripId: null });
+  assert.equal(unlockCheck({ ongoing: [], latest: other, recent: [other] }, 20449, at).check, "unchanged");
+  assert.equal(unlockCheck({ ongoing: [], latest: other, recent: [other, { ...asked, bikeNumber: null }] }, 20449, at).check, "unknown", "a ride without its bike number may be this one");
 });
 
 test("an unlock whose failure is read long after the ride is checked from the moment it was sent", async () => {
