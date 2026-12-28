@@ -401,6 +401,7 @@ test("each ride has its own sheet, one after the other, and none comes back once
   assert.match(companion, /unlocked: \(tripId: string \| null, bikeNumber: number, sentAt\?: number\) => watch\.current\?\.follow\(tripId, bikeNumber, sentAt\)/);
   assert.match(companion, /if \(state\.kind === "signedOut"\) \{ watch\.current\?\.stop\(\); return; \}/);
   assert.match(companion, /document\.addEventListener\("visibilitychange", changed\);/);
+  assert.match(companion, /if \(trip\) watch\.current\?\.follow\(trip\.id\);/);
   assert.match(companion, /visible: \(\) => document\.visibilityState === "visible"/);
   const actions = readFileSync("components/bike-actions.tsx", "utf8");
   assert.match(actions, /else \{\n\s+account\?\.unlocked\(tripId, place\.bikeNumber, sentAt \?\? undefined\);/);
@@ -453,6 +454,19 @@ test("a ride is announced once, and never taken for the next unlock of the same 
   await h.advance(WATCH_INTERVAL);
   await h.answer(none(trip("again", "2026-10-29T12:01:15Z", { bikeNumber: 20449 })));
   assert.deepEqual(h.docked.map((item) => item.tripId), ["ridden", "again"]);
+  h.watch.follow(null, 20117);
+  while (h.watch.active) { await h.advance(WATCH_INTERVAL); if (h.inFlight) await h.answer(none()); }
+  assert.equal(h.docked.length, 2, "nor two minutes after it was listed again");
+});
+
+test("the two minutes start at the answer, and the ride may start a little before the unlock on Vélo’v’s clock", async () => {
+  const h = harness();
+  h.watch.follow(null, 20449, now - 70_000);
+  for (let elapsed = WATCH_INTERVAL; elapsed < UNLOCK_GRACE; elapsed += WATCH_INTERVAL) { await h.advance(WATCH_INTERVAL); await h.answer(none()); }
+  assert.equal(h.watch.active, true);
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(none(trip("early", "2026-10-29T12:01:00Z", { startedAt: "2026-10-29T11:56:00Z" })));
+  assert.deepEqual(h.docked.map((item) => item.tripId), ["early"]);
 });
 
 test("an older ride of another bike does not answer for the bike unlocked last", async () => {
