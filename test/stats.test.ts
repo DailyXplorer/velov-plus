@@ -169,10 +169,9 @@ test("F6: a history cut by a failed page or the 50-page cap reaches the client m
   assert.equal(statsSchema.safeParse(withoutFlag).success, false);
   const velov = readFileSync(new URL("../lib/velov.ts", import.meta.url), "utf8");
   assert.match(velov, /complete: history\.complete && movements !== null && movements\.complete/);
-  assert.match(velov, /memo<Stats>\(statsTtl\)/);
 });
 
-test("F6: the server keeps an incomplete history one minute only, a complete one ten minutes", async () => {
+test("F6: the server keeps an incomplete history one minute only, and never a complete one the browser may have forgotten", async () => {
   const realNow = Date.now;
   let clock = 0;
   Date.now = () => clock;
@@ -181,7 +180,8 @@ test("F6: the server keeps an incomplete history one minute only, a complete one
     const whole = buildStats(input([]));
     assert.deepEqual([statsTtl(partial), statsTtl(whole)], [PARTIAL_TTL, COMPLETE_TTL]);
     assert.equal(PARTIAL_TTL, 60_000);
-    const cache = memo<Stats>(statsTtl);
+    assert.match(readFileSync(new URL("../lib/velov.ts", import.meta.url), "utf8"), /memo<Stats>\(\(value\) => value\.complete \? 0 : PARTIAL_TTL\)/);
+    const cache = memo<Stats>((value) => value.complete ? 0 : PARTIAL_TTL);
     let loads = 0;
     const load = (value: Stats) => () => { loads++; return Promise.resolve(value); };
     await cache("a", load(partial));
@@ -191,9 +191,8 @@ test("F6: the server keeps an incomplete history one minute only, a complete one
     clock += 1;
     await cache("a", load(whole));
     assert.equal(loads, 2);
-    clock += PARTIAL_TTL * 5;
-    await cache("a", load(whole));
-    assert.equal(loads, 2);
+    await Promise.all([cache("a", load(whole)), cache("a", load(whole))]);
+    assert.equal(loads, 3, "« Actualiser » reads again, and two reads at once share one");
   } finally { Date.now = realNow; }
 });
 

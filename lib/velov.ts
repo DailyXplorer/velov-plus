@@ -14,7 +14,7 @@ import { API, BASE, BROWSER_AGENT, bookingRows, lenient, normalizeTrip, patchAut
 import { VelovError } from "./auth-protocol";
 import { memo } from "./memo";
 import { RECENT_TRIPS, type TripCheck, latestFinished } from "./trip-end";
-import { buildStats, collectPages, statsTtl, type Stats } from "./stats";
+import { PARTIAL_TTL, buildStats, collectPages, type Stats } from "./stats";
 import { type RewardsHistory, historySince, signedAmount } from "./operations";
 import { appToken, fetchTransient, getStations, getWithAppToken } from "./upstream";
 import { type Session, beforeSend } from "./session";
@@ -293,7 +293,7 @@ export async function consumePromoCode(session: Session, expectedCost: number) {
 }
 
 const TRIP_PAGE_SIZE = 100;
-const stats = memo<Stats>(statsTtl);
+const stats = memo<Stats>((value) => value.complete ? 0 : PARTIAL_TTL);
 
 export function getStats(session: Session): Promise<Stats> {
   return stats(session.email, async () => {
