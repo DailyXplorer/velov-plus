@@ -30,7 +30,7 @@ export function changesOf(profile: Profile, draft: Draft): { body: ProfileBody }
   }
   if (changed(trimmed.zipCode, profile.zipCode)) body.zipCode = trimmed.zipCode;
   if (changed(trimmed.city, profile.city)) body.city = trimmed.city;
-  if (changed(draft.country, profile.country)) body.country = draft.country;
+  if (draft.country !== draftOf(profile).country) body.country = draft.country;
   const phone = normalizePhone(draft.phone, draft.country);
   if (phone !== (profile.phoneNumber ?? "") && draft.phone.trim() !== (profile.phoneNumber ?? "")) body.phoneNumber = phone;
   if (!Object.keys(body).length) return null;

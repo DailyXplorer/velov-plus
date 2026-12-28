@@ -32,6 +32,9 @@ test("a first or last name is trimmed, its inner spaces collapsed, and limited t
 
 test("the form sends only the fields that changed, and nothing when nothing changed", () => {
   assert.equal(changesOf(profile, draftOf(profile)), null);
+  const unknown = { ...profile, country: null };
+  assert.equal(changesOf(unknown, draftOf(unknown)), null, "the country offered by default is not a change");
+  assert.deepEqual(changesOf(unknown, { ...draftOf(unknown), country: "BE" }), { body: { country: "BE" } });
   assert.equal(changesOf(profile, { ...draftOf(profile), firstName: " Jean " }), null);
   const renamed = changesOf(profile, { ...draftOf(profile), lastName: "  Dupont  de la  Tour " });
   assert.ok(renamed && "body" in renamed);

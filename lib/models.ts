@@ -182,7 +182,7 @@ export const profileBodySchema = z.object({
 export type ProfileBody = z.infer<typeof profileBodySchema>;
 
 export function normalizePhone(raw: string, country: string | null) {
-  const compact = raw.replace(/[\s.()-]/g, "");
+  const compact = raw.replace(/^(\s*(?:\+|00)[\d\s.-]*)\(0\)/, "$1").replace(/[\s.()-]/g, "");
   if (compact.startsWith("00")) return `+${compact.slice(2)}`;
   if (country === "FR" && /^0[1-9]\d{8}$/.test(compact)) return `+33${compact.slice(1)}`;
   return compact;
