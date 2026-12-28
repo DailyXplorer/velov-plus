@@ -6,6 +6,8 @@ import { postVia } from "./cyclocity";
 import { VIA_STATION_IDENTIFIER, VIA_MEDIA_TYPE } from "./guesses";
 import type { ViaBody } from "./via-models";
 
+import { completeInvitation, invitationsLast, mainPlan, mayBeSpent, postInvitation, quoteInvitation, secondRide } from "./invitation";
+import type { InvitationResult, InvitationStatus } from "./second-ride";
 import { postPromoCode } from "./promo";
 import { PROMOCODE_ACCEPT, PROMOCODE_REWARD } from "./guesses";
 import { z } from "zod";
@@ -87,8 +89,41 @@ const offers = memo<z.infer<typeof offerSchema>[]>(10 * 60_000);
 const rules = memo<z.infer<typeof ruleSchema>[]>(10 * 60_000);
 
 async function currentSubscriptionId(account: string, session: Session) {
-  const subscriptions = await read(`${account}/subscriptions?periods=CURRENT&typeList=ST&typeList=LT&isLocked=false`, z.array(rawSubscription), session, "application/vnd.subscription.v6+json");
-  return subscriptions.find((subscription) => subscription.id && !subscription.isLocked && (subscription.periods?.length ?? 0) > 0)?.id ?? null;
+  return mainPlan(await readPlans(account, session))?.id ?? null;
+}
+
+function readPlans(account: string, session: Session, periods: "CURRENT" | "FUTURE" = "CURRENT") {
+  return read(`${account}/subscriptions?periods=${periods}&typeList=ST&typeList=LT&isLocked=false`, z.array(rawSubscription), session, "application/vnd.subscription.v6+json");
+}
+
+function readTrips(account: string, session: Session, path: string) {
+  return read(`${account}/${path}`, z.array(rawTrip), session, "application/vnd.trip.v6+json");
+}
+
+async function readSecondRide(account: string, session: Session) {
+  const [current, future, ongoing] = await Promise.all([readPlans(account, session), readPlans(account, session, "FUTURE"), readTrips(account, session, "trips/ongoing")]);
+  const finished = current.some(mayBeSpent) ? await readTrips(account, session, "trips?status=FINISHED") : [];
+  return { ...secondRide({ current, future, ongoing, finished }), riding: ongoing.length > 0 };
+}
+
+export async function getInvitation(session: Session): Promise<InvitationStatus> {
+  const account = `/accounts/${await accountIdOf(session)}`;
+  const optional = <T>(promise: Promise<T>) => promise.catch((error: unknown) => { if (error instanceof VelovError && error.code === "expired") throw error; return null; });
+  const [{ riding, ready, ticket }, rewards, config] = await Promise.all([
+    readSecondRide(account, session),
+    optional(read(`${account}/rewards`, rawRewards, session, PROMOCODE_ACCEPT)),
+    optional(rules("all", () => read("/rewards/configurations", z.array(ruleSchema), session, PROMOCODE_ACCEPT)))
+  ]);
+  return { riding, ready, ticket, cost: config?.find((rule) => rule.name === PROMOCODE_REWARD && rule.enable)?.reward ?? null, balance: rewards?.balance ?? null };
+}
+
+export async function spendInvitation(session: Session, code: string): Promise<InvitationResult> {
+  const account = `/accounts/${await beforeSend(() => accountIdOf(session))}`;
+  if ((await beforeSend(() => readSecondRide(account, session))).ready) return { ok: true, httpStatus: 200, transactionState: null, code: null, message: null, detail: null, converted: false };
+  const auth = await writer(session);
+  const refused = await beforeSend(() => quoteInvitation({ ...auth, code }));
+  if (refused) return { ...refused, converted: false };
+  return completeInvitation(() => postInvitation({ ...auth, code }), async () => (await readSecondRide(account, session)).ticket);
 }
 
 const noSubscription = () => refusal("local.no.subscription", "Vous n’avez pas d’abonnement valide. Achetez un ticket ou un abonnement dans l’app Vélo’v.");
@@ -140,12 +175,19 @@ export async function bookBike(session: Session, body: BookBody): Promise<BookRe
 }
 
 export async function unlockBike(session: Session, body: UnlockBody): Promise<UnlockResult> {
-  const { accountId, subscriptionId, token } = await beforeSend(async () => {
+  const { accountId, subscriptionId, pending, token } = await beforeSend(async () => {
     const accountId = await accountIdOf(session);
-    const [subscriptionId, token] = await Promise.all([currentSubscriptionId(`/accounts/${accountId}`, session), publicToken.get()]);
-    return { accountId, subscriptionId, token };
+    const account = `/accounts/${accountId}`;
+    const [plan, token] = await Promise.all([
+      body.second ? readSecondRide(account, session) : currentSubscriptionId(account, session).then((subscriptionId) => ({ subscriptionId, pending: false })),
+      publicToken.get()
+    ]);
+    return { accountId, token, ...plan };
   });
   const account = `/accounts/${accountId}`;
+  if (body.second && !subscriptionId) return {
+    ...refusal(pending ? "local.invitation.pending" : "local.invitation.none", pending ? "Votre invitation n’est pas encore active. Réessayez dans une minute." : "Aucune invitation n’est prête pour ce vélo. Réessayez."), ongoing: null
+  };
   if (!subscriptionId) return { ...noSubscription(), ongoing: null };
   const outcome = await postRelease({ accountId, subscriptionId, body, token, identity: session.accessToken });
   if (outcome.httpStatus === 0) return { ...outcome, ongoing: null };
@@ -220,7 +262,7 @@ export async function getDashboard(session: Session): Promise<Dashboard> {
     optional(read(`${account}/subscriptions?periods=PAST,CURRENT,FUTURE&sort=DESC`, z.array(rawSubscription), session, "application/vnd.subscription.v6+json"), null, "Les reçus d’abonnement sont momentanément indisponibles.")
   ]);
   const stationsByNumber = new Map(stationData.stations.map((station) => [station.number, station]));
-  const currentSubscription = subscriptions?.find((subscription) => !subscription.isLocked && (subscription.periods?.length ?? 0) > 0);
+  const currentSubscription = invitationsLast((subscriptions ?? []).filter((subscription) => !subscription.isLocked && (subscription.periods?.length ?? 0) > 0));
   const period = currentSubscription?.periods?.at(-1);
   return dashboardSchema.parse({
     profile: {
@@ -259,7 +301,10 @@ export async function requestExtraTime(session: Session, body: ViaBody): Promise
     const renting = await Promise.all(subscriptions.filter((item) => item.id && !item.isLocked).map(async (item) => ({
       id: item.id!, ongoing: await read(`${account}/subscriptions/${encodeURIComponent(item.id!)}/rentbike`, z.boolean(), session, VIA_MEDIA_TYPE)
     })));
-    return renting.filter((item) => item.ongoing);
+    const busy = renting.filter((item) => item.ongoing);
+    if (busy.length < 2 || !body.tripId) return busy;
+    const ride = (await readTrips(account, session, "trips/ongoing")).find((trip) => trip.id === body.tripId);
+    return busy.filter((item) => item.id === ride?.subscriptionId);
   });
   if (active.length !== 1) return refusal("local.via.trip", active.length ? "Vous avez plusieurs trajets en cours. Utilisez l’app Vélo’v." : "Vous n’avez aucun trajet en cours.");
   const station = await beforeSend(() => read(`/stations/${body.stationNumber}`, z.object({ id: z.string(), number: z.number(), open: z.boolean(), availabilities: z.object({ main: z.object({ stands: z.number() }) }) }), session, "application/vnd.station.v4+json"));
