@@ -13,6 +13,7 @@ const current = await import("../app/api/trips/current/route.ts");
 const dashboard = await import("../app/api/dashboard/route.ts");
 const bookings = await import("../app/api/bookings/route.ts");
 const promocode = await import("../app/api/account/promocode/route.ts");
+const rewards = await import("../app/api/account/rewards/route.ts");
 const via = await import("../app/api/account/via/route.ts");
 const renewal = await import("../app/api/account/auto-renewal/route.ts");
 const { login } = await import("../lib/auth-protocol.ts");
@@ -230,4 +231,11 @@ test("the trips read after an uncertain unlock include the ones cancelled or in 
   assert.ok(reads.some((url) => url.endsWith(past)));
   assert.deepEqual(body.recent.map((trip: { id: string }) => trip.id), ["t-2", "t-1"], "a ride without an end counts from its start");
   assert.equal(body.latest.id, "t-1", "only a finished ride is offered for rating");
+});
+
+test("an invitation left uncertain for months can still be checked", async () => {
+  answers = { [`/accounts/${ACCOUNT}/rewards/history?page=0`]: { content: [], totalPages: 1 } };
+  const since = (at: number) => async () => (await rewards.GET(await request(`/api/account/rewards?since=${at}`))).status;
+  assert.equal(await since(Date.now() - 200 * 86_400_000)(), 200);
+  for (const at of [0, -1, 1.5, Date.now() + 86_400_000]) assert.equal(await since(at)(), 400, String(at));
 });
