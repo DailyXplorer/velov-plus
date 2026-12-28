@@ -4,6 +4,17 @@ import { ACCOUNT_HEADER, accountDigest } from "./operations.ts";
 
 export const COOKIE = { access: "vv_access", refresh: "vv_refresh", identity: "vv_identity", device: "vv_device" };
 export type Session = { email: string; accessToken: string; renewed: Tokens | null; device: string | null };
+type Renewal = Pick<Session, "renewed" | "device">;
+
+const UNAVAILABLE = "Le service est momentanément indisponible. Réessayez dans un instant.";
+
+class RenewedError extends VelovError {
+  readonly renewal: Renewal;
+  constructor(code: VelovError["code"], message: string, renewal: Renewal) {
+    super(code, message);
+    this.renewal = renewal;
+  }
+}
 
 function writeCookie(response: NextResponse, name: string, value: string, maxAge: number | null) {
   response.cookies.set(name, value, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", ...(maxAge === null ? {} : { maxAge }) });
@@ -46,10 +57,14 @@ export async function getSession(request: NextRequest): Promise<Session | null> 
   const token = request.cookies.get(COOKIE.refresh)?.value;
   if (!token) return null;
   const tokens = await refresh(token);
-  return { email: await verifyAccess(tokens.access_token), accessToken: tokens.access_token, renewed: tokens, device };
+  try { return { email: await verifyAccess(tokens.access_token), accessToken: tokens.access_token, renewed: tokens, device }; }
+  catch (error) {
+    const known = error instanceof VelovError;
+    throw new RenewedError(known ? error.code : "unavailable", known ? error.message : UNAVAILABLE, { renewed: tokens, device });
+  }
 }
 
-export function jsonResponse(data: unknown, session: Session | null = null, status = 200) {
+export function jsonResponse(data: unknown, session: Renewal | null = null, status = 200) {
   const response = NextResponse.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
   if (session?.renewed) setSessionCookies(response, session.renewed, session.device);
   return response;
@@ -71,14 +86,14 @@ export async function beforeSend<T>(read: () => Promise<T>): Promise<T> {
   try { return await read(); }
   catch (error) {
     if (error instanceof VelovError && error.code === "expired") throw error;
-    throw new VelovError("unsent", NOTHING_SENT);
+    throw error instanceof RenewedError ? new RenewedError("unsent", NOTHING_SENT, error.renewal) : new VelovError("unsent", NOTHING_SENT);
   }
 }
 
 export function errorResponse(error: unknown, session: Session | null = null) {
   const known = error instanceof VelovError;
   const status = known ? error.code === "expired" ? 401 : error.code === "origin" ? 403 : error.code === "credentials" ? 401 : error.code === "device" ? 409 : error.code === "unsent" ? 424 : 503 : 503;
-  const response = jsonResponse({ error: known ? error.message : "Le service est momentanément indisponible. Réessayez dans un instant.", code: known ? error.code === "unsent" ? "local.unavailable" : error.code : "unavailable" }, session, status);
+  const response = jsonResponse({ error: known ? error.message : UNAVAILABLE, code: known ? error.code === "unsent" ? "local.unavailable" : error.code : "unavailable" }, session ?? (error instanceof RenewedError ? error.renewal : null), status);
   if (error instanceof SessionRevoked) clearSessionCookies(response);
   return response;
 }
