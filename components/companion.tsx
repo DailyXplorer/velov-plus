@@ -179,7 +179,7 @@ export function Companion({ start }: { start: StartMode }) {
   useEffect(() => {
     if (state.kind === "signedOut") { watch.current?.stop(); lateEnds.current.clear(); return; }
     if (state.kind !== "ready") return;
-    for (const late of lateEnds.current.shown(state.data.trips)) announce(late);
+    for (const late of lateEnds.current.shown(state.data.trips)) { forgetStats(); announce(late); }
     const trip = state.data.ongoing?.find((item) => !dockedTrips.current.has(item.id));
     if (trip) watch.current?.follow(trip.id);
     if (greeted.current) return;

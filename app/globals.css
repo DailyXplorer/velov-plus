@@ -811,6 +811,9 @@ h3.metric-label, h3.trip-rate-title { font-family: var(--font); font-weight: 500
   .ongoing-extra + .button-on-red, .booking-actions > .button-on-red:not(:only-child), .ongoing-extra > .button-on-red { font-size: 12px; }
   .booking-actions > .button-on-red:not(:only-child) .eyebrow-icon, .ongoing-extra > .button-on-red .eyebrow-icon { display: none; }
 }
+@media (max-width: 411px) {
+  .stat-card .card-tag { gap: 5px; padding-right: 8px; font-size: 11px; letter-spacing: 0; }
+}
 @media (max-width: 374px) {
   .fresh-at { white-space: normal; }
   .button.header-signin { padding-inline: 14px; }

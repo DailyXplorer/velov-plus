@@ -764,7 +764,7 @@ test("a ride that ended before the history could show it is announced by the fir
   assert.deepEqual(ends.shown([trip("lost", "2026-10-29T12:00:00Z")]), [], "nothing is kept for the next account");
   const companion = readFileSync("components/companion.tsx", "utf8");
   assert.match(companion, /else if \(stamp\.live\(\)\) lateEnds\.current\.wait\(tripId\);/);
-  assert.match(companion, /for \(const late of lateEnds\.current\.shown\(state\.data\.trips\)\) announce\(late\);/);
+  assert.match(companion, /for \(const late of lateEnds\.current\.shown\(state\.data\.trips\)\) \{ forgetStats\(\); announce\(late\); \}/);
 });
 
 test("signing in again offers the last ride to rate, as a page load does", () => {

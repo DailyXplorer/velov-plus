@@ -8,7 +8,8 @@ export function memo<T>(ttl: number | ((value: T) => number), { stale = false } 
     if (running) return running;
     const promise = load().then((value) => {
       if (!stale && values.size > 500) for (const [old, entry] of values) if (entry.expiresAt <= Date.now()) values.delete(old);
-      values.set(key, { value, expiresAt: Date.now() + (typeof ttl === "number" ? ttl : ttl(value)) });
+      const life = typeof ttl === "number" ? ttl : ttl(value);
+      if (life > 0) values.set(key, { value, expiresAt: Date.now() + life }); else values.delete(key);
       return value;
     }, (error: unknown) => {
       const last = values.get(key);

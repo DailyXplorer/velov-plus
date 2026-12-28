@@ -7,6 +7,7 @@ import { type Dashboard, type Page, type Resource, type Station, type Trip, form
 import { findPosition, formatDistance, haversine, reportLocationFailure, type Point } from "@/lib/geo";
 import { toaster } from "@/lib/toast";
 import { NONE_OPEN, type StationFilter, answerLocation, chosenStation, matchesFilter, openedStation, pinMetric, pinnedStations, selectionUnder } from "@/lib/station-filter";
+import { countedTrips } from "@/lib/stats";
 import { nameMatches, searchStations } from "@/lib/station-search";
 import { Button, CardTag, CircleArrow, EmptyState, Eyebrow, FavoriteToggle, Ghost, LoadFailure, SectionHeading, SelectField, SelectSkeleton, TextButton } from "./ui";
 import { StationBikes } from "./station-bikes";
@@ -90,7 +91,8 @@ export function Overview({ data, stations, navigate, reload, reloading }: { data
   const nearby = stations.kind === "ready" ? stations.data.stations : NO_STATIONS;
   const chosen = chosenStation(nearby, nearby, selectedStation, !phone);
   const bikesAt = openedStation(nearby, opened);
-  const minutes = data.trips?.reduce((total, trip) => total + (trip.duration ?? 0), 0) ?? 0;
+  const trips = data.trips && countedTrips(data.trips);
+  const minutes = trips?.reduce((total, trip) => total + (trip.duration ?? 0), 0) ?? 0;
   const subscription = data.subscription === "unavailable" ? null : data.subscription;
   const map = (
     <section className="map-section">
@@ -127,8 +129,8 @@ export function Overview({ data, stations, navigate, reload, reloading }: { data
         </button>
         <button className="summary-card" onClick={() => navigate("trips")}>
           <CardTag icon={BicycleIcon}>Trajets</CardTag>
-          <strong className="metric-value">{data.trips ? formatCount(data.trips.length) : "—"}</strong>
-          <span className="metric-detail">{!data.trips ? MISSING : formatDuration(minutes)}<CircleArrow outline/></span>
+          <strong className="metric-value">{trips ? formatCount(trips.length) : "—"}</strong>
+          <span className="metric-detail">{!trips ? MISSING : formatDuration(minutes)}<CircleArrow outline/></span>
         </button>
         {data.subscription === null ? (
           <a className="summary-card" href={PLANS} target="_blank" rel="noreferrer">

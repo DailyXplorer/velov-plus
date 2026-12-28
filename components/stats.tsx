@@ -43,7 +43,7 @@ export function StatsPage({ account }: { account: string }) {
     const at = cache.revision();
     setState({ kind: "loading" });
     try {
-      const stats = await accountJson("/api/stats", statsSchema, unavailable, { [ACCOUNT_HEADER]: await accountDigest(account) });
+      const stats = await accountJson(cache.path(), statsSchema, unavailable, { [ACCOUNT_HEADER]: await accountDigest(account) });
       if (at !== cache.revision()) return;
       if (stats.complete) cache.set(account, stats); else cache.clear();
       setState({ kind: "ready", stats });
@@ -414,7 +414,7 @@ function Records({ data }: { data: PeriodStats }) {
       <div><dt>Plus long trajet</dt><dd>{longestMinutes != null ? hours(longestMinutes, figure) : "—"}</dd></div>
       <div><dt>Jour record</dt><dd>{busiestDayTrips ? plural(busiestDayTrips, "trajet", figure) : "—"}</dd></div>
       <div><dt>Série</dt><dd>{streakDays ? plural(streakDays, "jour", figure) : "—"}</dd></div>
-      <div><dt>Vélo favori</dt><dd>{bike ? <button className="stat-bike" onClick={() => setBikeOpen(true)} aria-label={`Voir la fiche du vélo ${bike}`}>N° {bike}<CaretRightIcon size={16} weight="light" aria-hidden="true"/></button> : "—"}</dd></div>
+      <div><dt>Vélo favori</dt><dd>{bike ? <button className="stat-bike" onClick={() => setBikeOpen(true)} aria-label={`N° ${bike}, voir la fiche du vélo`}>N° {bike}<CaretRightIcon size={16} weight="light" aria-hidden="true"/></button> : "—"}</dd></div>
     </dl>
     {bikeOpen && bike ? <BikeDrawer number={bike} onClose={() => setBikeOpen(false)}/> : null}
     </>

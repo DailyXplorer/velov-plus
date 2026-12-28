@@ -296,8 +296,8 @@ export async function consumePromoCode(session: Session, expectedCost: number) {
 const TRIP_PAGE_SIZE = 100;
 const stats = memo<Stats>((value) => value.complete ? 0 : PARTIAL_TTL);
 
-export function getStats(session: Session): Promise<Stats> {
-  return stats(session.email, async () => {
+export function getStats(session: Session, forgottenAt = 0): Promise<Stats> {
+  return stats(`${session.email}:${forgottenAt}`, async () => {
     const account = `/accounts/${await accountIdOf(session)}`;
     const history = await collectPages((page) => read(`${account}/trips?${PAST_TRIPS}&page=${page}&size=${TRIP_PAGE_SIZE}`, z.array(rawTrip), session, "application/vnd.trip.v6+json"), (trip) => trip.id);
     const movements = await collectPages((page) => read(`${account}/rewards/history?page=${page}`, z.object({ content: z.array(rawMovement) }), session, "application/vnd.rewards.v5+json").then((value) => value.content), (movement) => movement.id).catch(() => null);

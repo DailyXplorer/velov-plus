@@ -30,7 +30,7 @@ Ce document liste les données que l’onglet « Statistiques » utilise, d’o�
 - à une page qui n’apporte aucun trajet nouveau (cas d’un serveur qui ignore `page` : deux lectures au plus) ;
 - après 50 pages (l’historique est alors marqué incomplet).
 
-Une page en échec après la première garde les pages déjà lues et marque l’historique incomplet. Chaque lecture passe par `fetchTransient` : nouvel essai sur 502, 503, 504 ou panne réseau, jamais sur un délai dépassé. Le serveur ne garde pas un historique complet : il partage seulement les lectures simultanées d’un même compte. Le navigateur le garde 10 minutes, et l’oublie dès qu’un trajet, une note, des points ou le bouton « Actualiser » le rend ancien. Un historique incomplet n’est gardé qu’une minute côté serveur et jamais côté navigateur, et l’onglet affiche « Historique partiel » sous le choix de la période.
+Une page en échec après la première garde les pages déjà lues et marque l’historique incomplet. Chaque lecture passe par `fetchTransient` : nouvel essai sur 502, 503, 504 ou panne réseau, jamais sur un délai dépassé. Le serveur ne garde pas un historique complet : il partage seulement les lectures simultanées d’un même compte, et une lecture demandée après un trajet, une note ou « Actualiser » (`?after=`) ne rejoint jamais une lecture partie avant. Le navigateur le garde 10 minutes, et l’oublie dès qu’un trajet, une note, des points ou le bouton « Actualiser » le rend ancien. Un historique incomplet n’est gardé qu’une minute côté serveur et jamais côté navigateur, et l’onglet affiche « Historique partiel » sous le choix de la période.
 
 ## Calculs et limites
 
