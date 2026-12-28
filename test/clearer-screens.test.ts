@@ -118,7 +118,9 @@ test("a refused unlock from the booking banner leads to the station of the booki
   assert.match(companion, /function findBike\(stationNumber: number\) \{\n\s+setUnlocking\(null\);\n\s+setStationWanted\(stationNumber\);\n\s+navigate\("stations"\);/);
   assert.equal(companion.match(/stationWanted=\{page === "stations" \? stationWanted : null\} onStationShown=\{stationShown\}/g)?.length, 2, "with or without the account");
   assert.match(companion, /if \(pageFromHash\(\) !== "stations"\) setStationWanted\(null\);/, "a request that waits for the stations ends when the page is left");
-  assert.match(source("components/dashboard.tsx"), /if \(stationWanted === null \|\| !stations\.length\) return;\n\s+setFilter\("all"\);\n\s+setQuery\(""\);\n\s+setSelected\(stations\.find\(\(station\) => station\.number === stationWanted\)\?\.id \?\? null\);\n\s+onStationShown\?\.\(\);/);
+  assert.match(source("components/dashboard.tsx"), /if \(stationWanted === null \|\| !stations\.length\) return;\n\s+setFilter\("all"\);\n\s+setQuery\(""\);\n\s+setSelected\(stations\.find\(\(station\) => station\.number === stationWanted\)\?\.id \?\? null\);\n\s+setRecentred\(\(count\) => count \+ 1\);\n\s+onStationShown\?\.\(\);/);
+  assert.match(source("components/dashboard.tsx"), /<StationMap [^\n]*recentred=\{recentred\}/);
+  assert.match(source("components/station-map.tsx"), /duration: 0\.5 \}\);\n  \}, \[selected, recentred\]\);/, "a station already chosen is centred again");
   assert.match(source("components/station-map.tsx"), /if \(element\.current\?\.clientWidth\) instance\.invalidateSize\(\);\n\s+const size = instance\.getSize\(\);/, "a map that was hidden until now centres the station with its new size");
 });
 

@@ -251,6 +251,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
   const [opened, setOpened] = useState<Station | null>(null);
   const [position, setPosition] = useState<UserPosition | null>(null);
   const [fit, setFit] = useState<Point[] | null>(null);
+  const [recentred, setRecentred] = useState(0);
   const [locating, setLocating] = useState(false);
   const [answered, setAnswered] = useState(0);
   if (standsAsked !== answered) { setAnswered(standsAsked); setFilter("stands"); setQuery(""); setSelected(null); setOpened(null); }
@@ -277,6 +278,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
     setFilter("all");
     setQuery("");
     setSelected(stations.find((station) => station.number === stationWanted)?.id ?? null);
+    setRecentred((count) => count + 1);
     onStationShown?.();
   }, [stationWanted, stations, onStationShown]);
 
@@ -341,7 +343,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
           </div>
         ) : null}
         <div className="explorer-map">
-          <StationMap stations={pins} selected={chosen?.id ?? null} onSelect={openStation} onClear={phone ? () => setSelected(null) : undefined} userPosition={position} fit={fit} metric={pinMetric(filter)}/>
+          <StationMap stations={pins} selected={chosen?.id ?? null} onSelect={openStation} onClear={phone ? () => setSelected(null) : undefined} userPosition={position} fit={fit} metric={pinMetric(filter)} recentred={recentred}/>
           {resource.kind === "error" ? <LoadFailure failure={resource} layout="floating" pending={reloading} onRetry={reload}/> : null}
           {!query && filter !== "all" && resource.kind === "ready" && !visible.length ? (
             <div className="filter-empty" role="status"><span>Aucune station ne correspond à ce filtre.</span><TextButton onClick={() => changeFilter("all")}>Toutes les stations</TextButton></div>
