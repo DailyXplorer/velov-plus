@@ -108,11 +108,11 @@ test("F2: a recent row of unknown direction leaves the invite unknown, after the
   const pages = [{ last: false, movements: [{ id: "m1", date: "2026-10-29T10:00:30Z", amount: signedAmount("UNKNOWN", 50) }] }, { last: true, movements: [] }];
   const history = await historySince(async (page) => pages[page], at - 5 * 60_000);
   assert.equal(history.complete, true);
-  assert.equal(inviteDebit({ at, cost: 50 }, history, at + HISTORY_LAG + 1), "unknown");
+  assert.equal(inviteDebit({ sentAt: at, at, cost: 50 }, history, at + HISTORY_LAG + 1), "unknown");
   const undated = { complete: true, movements: [{ date: null, amount: null }] };
-  assert.equal(inviteDebit({ at, cost: 50 }, undated, at + HISTORY_LAG + 1), "unknown");
+  assert.equal(inviteDebit({ sentAt: at, at, cost: 50 }, undated, at + HISTORY_LAG + 1), "unknown");
   const older = { complete: true, movements: [{ date: "2026-10-20T10:00:00Z", amount: null }] };
-  assert.equal(inviteDebit({ at, cost: 50 }, older, at + HISTORY_LAG + 1), "not-debited", "an unreadable row before the request proves nothing either way");
+  assert.equal(inviteDebit({ sentAt: at, at, cost: 50 }, older, at + HISTORY_LAG + 1), "not-debited", "an unreadable row before the request proves nothing either way");
 });
 
 test("F5: once the logout starts, no new read is accepted until the next session opens", async () => {

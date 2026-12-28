@@ -137,7 +137,7 @@ test("every account write names the account the page shows, and its route refuse
   assert.match(companion, /getJson\("\/api\/trips\/current", tripCheckSchema, "", stamp\.signal, named\(\)\)/, "the dock watch after an unlock");
   assert.match(companion, /getJson\("\/api\/dashboard", dashboardSchema, "[^"]+", stamp\.signal, named\(\)\)/, "the dashboard reload after a write");
   assert.match(companion, /toaster\.show\(error instanceof ApiError && error\.code === "local\.account\.changed" \? failure\.message : REFRESH_FAILED\)/, "a reload refused for another account says so");
-  assert.match(source("components/invite-friend.tsx"), /await accountJson\(`\/api\/account\/rewards\?since=\$\{held\.at - DEBIT_SLACK\}`, rewardsHistorySchema, "[^"]+", \{ \[ACCOUNT_HEADER\]: digest \}\)/);
+  assert.match(source("components/invite-friend.tsx"), /await accountJson\(`\/api\/account\/rewards\?since=\$\{sentAt - DEBIT_SLACK\}`, rewardsHistorySchema, "[^"]+", \{ \[ACCOUNT_HEADER\]: digest \}\)/);
 });
 
 test("a write's late answer or check never refreshes or closes anything once its session ended", () => {

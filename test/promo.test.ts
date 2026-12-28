@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { postPromoCode } from "../lib/promo.ts";
 import { promoBodySchema } from "../lib/promo-models.ts";
-import { preparePromoStorage, promoStorageKey, readPromoCodes, savePromoCode } from "../lib/promo-storage.ts";
+import { preparePromoStorage, promoStorageKey, readPromoCodes, savePromoCode, unseenPromo } from "../lib/promo-storage.ts";
 
 const original = globalThis.fetch;
 beforeEach(() => { globalThis.fetch = (() => { throw new Error("Real network forbidden"); }) as typeof fetch; });
@@ -101,4 +101,13 @@ test("storage keys are account-scoped digests, not clear-text addresses", async 
 test("confirmation price is validated and no extra request fields accepted", () => {
   assert.equal(promoBodySchema.safeParse({ expectedCost: 50 }).success, true);
   for (const body of [{}, { expectedCost: -1 }, { expectedCost: 0.5 }, { expectedCost: "50" }, { expectedCost: 50, accountId: "other" }]) assert.equal(promoBodySchema.safeParse(body).success, false);
+});
+
+test("a code saved after the page read its list is found, a code already shown is not", () => {
+  const entry = (code: string) => ({ code, createdAt: "2026-10-29T12:00:00.000Z" });
+  assert.equal(unseenPromo([], []), null);
+  assert.equal(unseenPromo([entry("A")], [entry("A")]), null);
+  assert.equal(unseenPromo([entry("A")], []), null, "a code this browser could not keep never hides the question");
+  assert.equal(unseenPromo([], [entry("A")])?.code, "A");
+  assert.equal(unseenPromo([entry("A")], [entry("A"), entry("B"), entry("C")])?.code, "C");
 });

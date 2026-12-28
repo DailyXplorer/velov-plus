@@ -133,16 +133,23 @@ test("F1: unlock and booking go through the shared operation store, and the draw
 
 test("F2: the invite state lives in the store, Obtenir un code keeps it, and a retry needs a complete history first", () => {
   const invite = source("components/invite-friend.tsx");
-  assert.match(invite, /runOnce\(operations, operationKey, [\s\S]*?\{ keep: true, meta: \{ cost, balance: balance \?\? -1 \} \}\)/);
+  assert.match(invite, /runOnce\(operations, operationKey, [\s\S]*?\{ keep: true, meta: \{ cost, balance: balance \?\? -1, sentAt: Date\.now\(\) \} \}\)/);
   assert.match(invite, /function open\(\) \{\n\s+if \(!operation\) setOutcome\(null\);/);
   assert.match(invite, /uncertain && verification\?\.kind === "not-debited" \? <Button onClick=\{\(\) => void retry\(\)\}>Je n’ai pas été débité, réessayer<\/Button>/);
   assert.equal(invite.match(/débité, réessayer/g)?.length, 1);
   assert.match(invite, /async function retry\(\) \{\n\s+if \(!operationKey\) return;[\s\S]*?await retryVerified\(operations, operationKey, verification, /);
   assert.match(invite, /\{uncertain \|\| verification\?\.kind === "debited" \? <a className="text-link" href="#account">Écrire au service client<\/a> : null\}/);
   assert.doesNotMatch(invite, /pendingAccounts|finally \{/);
-  assert.match(invite, /accountJson\(`\/api\/account\/rewards\?since=\$\{held\.at - DEBIT_SLACK\}`, rewardsHistorySchema, /);
-  assert.match(invite, /inviteDebit\(\{ at: held\.at, cost: Number\(held\.meta\.cost\) \}, history, Date\.now\(\)\)/);
+  assert.match(invite, /accountJson\(`\/api\/account\/rewards\?since=\$\{sentAt - DEBIT_SLACK\}`, rewardsHistorySchema, /);
+  assert.match(invite, /inviteDebit\(\{ sentAt, at: held\.at, cost: Number\(held\.meta\.cost\) \}, history, Date\.now\(\)\)/);
   assert.doesNotMatch(invite, /readDashboard|rewards\.balance/);
+});
+
+test("a code received by another page or tab is shown before anything can be paid again", () => {
+  const invite = source("components/invite-friend.tsx");
+  assert.match(invite, /async \(\): Promise<PromoResult> => \{\n\s+const received = receivedElsewhere\(storageKey\);\n\s+if \(received\) return received;\n[\s\S]*?await fetch\("\/api\/account\/promocode"/);
+  assert.match(invite, /if \(!idle \|\| !storageKey\) return;\n\s+const received = receivedElsewhere\(storageKey\);[\s\S]*?\}, \[idle, storageKey\]\);/);
+  assert.equal(invite.match(/fetch\("\/api\/account\/promocode"/g)?.length, 1);
 });
 
 test("confirmation titles keep a non-breaking space before the question mark", () => {

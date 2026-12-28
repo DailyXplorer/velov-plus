@@ -14,6 +14,10 @@ export function readPromoCodes(storage: Store, key: string): SavedPromo[] {
   return raw === null ? [] : savedSchema.parse(JSON.parse(raw));
 }
 
+export function unseenPromo(shown: SavedPromo[], saved: SavedPromo[]): SavedPromo | null {
+  return saved.findLast((entry) => !shown.some((item) => item.code === entry.code)) ?? null;
+}
+
 export function preparePromoStorage(storage: Store, key: string): SavedPromo[] {
   const codes = readPromoCodes(storage, key);
   storage.setItem(key, JSON.stringify(codes));
