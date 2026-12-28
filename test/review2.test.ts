@@ -380,7 +380,7 @@ test("parity: French thousands separators for quantities, whole minutes for dura
   assert.doesNotMatch(source("components/trip-sheet.tsx"), /\$\{trip\.duration\} min/);
   const invite = source("components/invite-friend.tsx");
   assert.match(invite, /Il vous manque \{formatCountSans\(cost - balance\)\} points\./);
-  assert.match(invite, /<p>\{costText\} points sont débités dès la création du code/);
+  assert.match(invite, /<p>\{costText\} points sont débités tout de suite/);
   assert.doesNotMatch(invite, /\{cost\} points/);
 });
 
@@ -406,7 +406,7 @@ test("F1/F3: booking and unlock are tracked in the shared store or not sent at a
     }
   }
   const bike = source("components/bike-actions.tsx");
-  assert.match(bike, /runOnce\(operations, key, \(\) => sendBikeAction\(action, \{ \.\.\.place, account: account\?\.email \?\? null \}\), \{\n\s+keep: true, meta: \{ stationNumber: place\.stationNumber, standNumber: place\.standNumber, bikeNumber: place\.bikeNumber, sentAt \},/);
+  assert.match(bike, /runOnce\(operations, key, \(\) => sendBikeAction\(action, \{ \.\.\.place, account: account\?\.email \?\? null, second: invited \}\), \{\n\s+keep: true, meta: \{ stationNumber: place\.stationNumber, standNumber: place\.standNumber, bikeNumber: place\.bikeNumber, sentAt \},/);
 });
 
 test("F3: a failed trip history read is unknown, never proof that the unlock did nothing", async () => {

@@ -16,6 +16,15 @@ Le type de média et le champ `stationId` sont connus avec une bonne confiance (
 
 Le message part en `multipart/form-data` avec les champs `complaintType` et `message`, ce que la documentation communautaire établit avec une bonne confiance (tableau du § 10). Les catégories `TRIP`, `SUBSCRIPTION`, `PAYMENT` et `PARKING` viennent de `EmailService.swift`, lignes 6 à 14, et restent moins sûres. Le champ `tripId` n’est pas envoyé, car VLSKit l’appelle `tripNumber` alors que le tableau de bord ne connaît que l’UUID du trajet. La référence du trajet choisi est ajoutée au texte du message. Le lien vers l’adresse e-mail du service client reste visible à côté du formulaire.
 
-## Code à offrir à un ami
+## Invitation pour un second vélo
 
-L’en-tête `Accept: application/vnd.rewards.v5+json`, le champ de réponse `promoCode` et la récompense `PROMOCODE` sont sûrs : ils figurent dans la documentation communautaire (§ 5.8 et § 7) et dans `RewardService.swift`, lignes 38 à 44. L’application s’arrête au code obtenu. Elle n’envoie aucun processus `SHORT_TERM_SUBSCRIPTION_V2`, car le parcours d’invitation et de paiement n’a jamais été exercé.
+L’en-tête `Accept: application/vnd.rewards.v5+json`, le champ de réponse `promoCode` et la récompense `PROMOCODE` sont sûrs : ils figurent dans la documentation communautaire (§ 5.8 et § 7) et dans `RewardService.swift`, lignes 38 à 44.
+
+Malgré son nom, le code ne s’envoie à personne : il crée sur le compte de l’abonné un ticket d’un trajet, valable 24 heures, qui libère un second vélo (§ 5.8). L’application ne le convertit donc qu’au moment du déverrouillage.
+
+- L’offre `579060` (« Invitation ami », 1 €) et le badge `22` sont sûrs : ils ont été relus le 28 décembre 2026 dans le catalogue public, avec la campagne qui retire 100 % du prix de cette offre.
+- Le corps du processus `SHORT_TERM_SUBSCRIPTION_V2` est décrit au § 6 pour l’achat d’un ticket, et au § 5.8 pour l’invitation. Personne ne l’a encore envoyé avec un code d’invitation : la confiance est moyenne (`UNVERIFIED`).
+- Le devis `packages` accepte le champ `promocode` (§ 6.1) et ne débite rien. L’application le demande avant chaque conversion et s’arrête si le prix final n’est pas nul.
+- Le code HTTP 200 ne prouve rien. Le succès demande `inError: false`, puis la présence du ticket dans les abonnements du compte. Une réponse `toResume: true` demande une étape de paiement que l’application n’envoie jamais.
+- Le lien entre un trajet en cours et son abonnement vient du champ `subscriptionId` du trajet (§ 5.6). S’il manque, le trajet est attribué à l’abonnement habituel.
+- Reste inconnu : la durée de validité d’un code jamais converti, et le message exact de Vélo’v pour un code refusé.

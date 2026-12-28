@@ -15,9 +15,11 @@ const bookings = await import("../app/api/bookings/route.ts");
 const promocode = await import("../app/api/account/promocode/route.ts");
 const rewards = await import("../app/api/account/rewards/route.ts");
 const via = await import("../app/api/account/via/route.ts");
+const invitation = await import("../app/api/account/invitation/route.ts");
 const renewal = await import("../app/api/account/auto-renewal/route.ts");
 const { login } = await import("../lib/auth-protocol.ts");
 const { ACCOUNT_HEADER, accountDigest } = await import("../lib/operations.ts");
+const { INVITATION_OFFER } = await import("../lib/guesses.ts");
 
 const ACCOUNT = "3f0b1c52-7a57-4c42-9a29-0d6f0a5f3c11";
 const realFetch = globalThis.fetch;
@@ -127,7 +129,7 @@ test("no route that changes something answers another website, or a request with
       }
     }
   }
-  assert.equal(checked, 15, "a new route is checked too: update this count");
+  assert.equal(checked, 16, "a new route is checked too: update this count");
   assert.deepEqual([reads, writes], [[], []]);
 });
 
@@ -168,6 +170,29 @@ test("an invite code is paid only at the price confirmed, with enough points", a
   answers = { "/rewards/configurations": [rule], [`/accounts/${ACCOUNT}/rewards`]: { balance: 50 } };
   assert.equal((await pay(50)).promoCode, "INVITE-EXAMPLE");
   assert.equal(writes.length, 1);
+});
+
+test("an invitation becomes a ticket once, only during a ride of the account shown, and only for a price of zero", async () => {
+  const future = `/accounts/${ACCOUNT}/subscriptions?periods=FUTURE`;
+  const ticket = { ...SUBSCRIPTION, id: "ticket-1", type: "ST", periods: [{ id: "period-2", offerId: INVITATION_OFFER }] };
+  const ready = { [current1]: [SUBSCRIPTION], [future]: [], [`/accounts/${ACCOUNT}/trips/ongoing`]: [{ id: "t-1", status: "STARTED", subscriptionId: "sub-1", bikeNumber: 111 }] };
+  const convert = async (account?: string) => (await invitation.POST(await request("/api/account/invitation", { method: "POST", body: { code: "INVITE-EXAMPLE" }, ...(account ? { account } : {}) }))).json();
+  let price = 100;
+  answerWrites((url) => {
+    if (url.endsWith("/packages")) return Response.json({ offerId: INVITATION_OFFER, finalPrice: price });
+    answers[future] = [ticket];
+    return Response.json({ inError: false });
+  });
+  answers = { ...ready };
+  assert.equal((await convert("other@example.com")).code, "local.account.changed");
+  assert.equal(writes.length, 0);
+  assert.equal((await convert()).code, "local.invitation.price");
+  assert.deepEqual(writes.map(({ url }) => url.split("/").at(-1)), ["packages"]);
+  price = 0;
+  const { ok, converted } = await convert();
+  assert.deepEqual([ok, converted], [true, true]);
+  assert.deepEqual(writes.map(({ url }) => url.split("/").at(-1)), ["packages", "packages", "processes"]);
+  assert.deepEqual([(await convert()).converted, writes.length], [false, 3], "a ticket already waiting is never bought again");
 });
 
 test("« 15 minutes de plus » leaves only for one ongoing ride and a station that is open and full", async () => {

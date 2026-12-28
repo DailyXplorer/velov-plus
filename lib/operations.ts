@@ -15,7 +15,7 @@ export const BUSY = "Une autre action est en cours. Attendez sa réponse avant d
 export const UNSAVED = "Ce navigateur ne peut pas suivre cette action. Rien n’a été envoyé.";
 export const UNSHARED = "Ce navigateur ne peut pas empêcher un double envoi depuis un autre onglet. Rien n’a été envoyé.";
 const LOST = "La page a été fermée avant la réponse. L’action a peut-\u2060être abouti.";
-const COSTLY = /^(invite|book|unlock):/;
+const COSTLY = /^(invite|ticket|book|unlock):/;
 const ACCOUNT_KEYED = /^(book|unlock|rate):[0-9a-f]{64}:/;
 const isFavorite = (key: string) => key.startsWith("favorite:");
 const unkeyed = (key: string) => ACCOUNT_KEYED.test(key) ? key.replace(/:[0-9a-f]{64}:/, ":") : null;

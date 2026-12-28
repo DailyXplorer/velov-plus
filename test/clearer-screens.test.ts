@@ -66,7 +66,7 @@ test("an account failure keeps the public stations on screen, without any accoun
 
 test("the ongoing trip follows every page and leads to the free stands", () => {
   const companion = source("components/companion.tsx");
-  assert.match(companion, /\{trip && data \? \(\n\s+<OngoingBanner trip=\{trip\} onFindStand=\{\(\) => \{ setStationWanted\(null\); setStandsAsked\(\(asked\) => asked \+ 1\); navigate\("stations"\); \}\}>/);
+  assert.match(companion, /\{data && trips\.map\(\(trip\) => \(\n\s+<OngoingBanner key=\{trip\.id\} trip=\{trip\} several=\{trips\.length > 1\} onFindStand=\{\(\) => \{ setStationWanted\(null\); setStandsAsked\(\(asked\) => asked \+ 1\); navigate\("stations"\); \}\}>/);
   assert.match(source("components/dashboard.tsx"), /const \[answered, setAnswered\] = useState\(0\);\n\s+if \(standsAsked !== answered\) \{ setAnswered\(standsAsked\); setFilter\("stands"\);/, "a request made before the page is first shown still filters it");
   assert.match(companion, /function connected\(\) \{[^}]*setStandsAsked\(0\);/, "a request answered before a new login never filters the page again");
   assert.doesNotMatch(source("components/dashboard.tsx"), /<OngoingBanner/);
