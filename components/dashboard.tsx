@@ -6,7 +6,7 @@ import { BicycleIcon, CaretRightIcon, DownloadSimpleIcon, EnvelopeSimpleIcon, ty
 import { type Dashboard, type Page, type Resource, type Station, type Trip, formatCount, formatCountSans, formatDate, formatDuration, formatName, formatPrice } from "@/lib/models";
 import { findPosition, formatDistance, haversine, reportLocationFailure, type Point } from "@/lib/geo";
 import { toaster } from "@/lib/toast";
-import { type StationFilter, answerLocation, chosenStation, matchesFilter, openedStation, pinMetric, pinnedStations, selectionUnder } from "@/lib/station-filter";
+import { NONE_OPEN, type StationFilter, answerLocation, chosenStation, matchesFilter, openedStation, pinMetric, pinnedStations, selectionUnder } from "@/lib/station-filter";
 import { nameMatches, searchStations } from "@/lib/station-search";
 import { Button, CardTag, CircleArrow, EmptyState, Eyebrow, FavoriteToggle, Ghost, LoadFailure, SectionHeading, SelectField, SelectSkeleton, TextButton } from "./ui";
 import { StationBikes } from "./station-bikes";
@@ -356,8 +356,8 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
         <div className="explorer-map">
           <StationMap stations={pins} selected={chosen?.id ?? null} onSelect={openStation} onClear={phone ? () => setSelected(null) : undefined} userPosition={position} fit={fit} metric={pinMetric(filter)} recentred={recentred}/>
           {resource.kind === "error" ? <LoadFailure failure={resource} layout="floating" pending={reloading} onRetry={reload}/> : null}
-          {!query && filter !== "all" && resource.kind === "ready" && !visible.length ? (
-            <div className="filter-empty" role="status"><span>Aucune station ne correspond à ce filtre.</span><TextButton onClick={() => changeFilter("all")}>Toutes les stations</TextButton></div>
+          {!query && filter !== "all" && resource.kind === "ready" && !visible.some((station) => station.open) ? (
+            <div className="filter-empty" role="status"><span>{NONE_OPEN}</span><TextButton onClick={() => changeFilter("all")}>Toutes les stations</TextButton></div>
           ) : null}
           <div className="map-foot">
             {query ? null : chosen && phone ? (
