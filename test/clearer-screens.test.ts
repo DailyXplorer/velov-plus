@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, mock, test } from "node:test";
-import { releaseUntil } from "../lib/bike-action.ts";
+import { releaseUntil, rideAfter, rideOver } from "../lib/bike-action.ts";
 import { assessBikes } from "../lib/bike-score.ts";
-import { bikeSchema, stationTitle } from "../lib/models.ts";
+import { type Trip, bikeSchema, stationTitle } from "../lib/models.ts";
 import { STALE_AFTER, isStale } from "../lib/refresh-gate.ts";
 import { createToaster, favoriteSaved, favoriteUnsure } from "../lib/toast.ts";
 
@@ -66,7 +66,7 @@ test("an account failure keeps the public stations on screen, without any accoun
 
 test("the ongoing trip follows every page and leads to the free stands", () => {
   const companion = source("components/companion.tsx");
-  assert.match(companion, /\{trip && data \? \(\n\s+<OngoingBanner trip=\{trip\} onFindStand=\{\(\) => \{ setStandsAsked\(\(asked\) => asked \+ 1\); navigate\("stations"\); \}\}>/);
+  assert.match(companion, /\{trip && data \? \(\n\s+<OngoingBanner trip=\{trip\} onFindStand=\{\(\) => \{ setStationWanted\(null\); setStandsAsked\(\(asked\) => asked \+ 1\); navigate\("stations"\); \}\}>/);
   assert.match(source("components/dashboard.tsx"), /const \[answered, setAnswered\] = useState\(0\);\n\s+if \(standsAsked !== answered\) \{ setAnswered\(standsAsked\); setFilter\("stands"\);/, "a request made before the page is first shown still filters it");
   assert.match(companion, /function connected\(\) \{[^}]*setStandsAsked\(0\);/, "a request answered before a new login never filters the page again");
   assert.doesNotMatch(source("components/dashboard.tsx"), /<OngoingBanner/);
@@ -74,10 +74,11 @@ test("the ongoing trip follows every page and leads to the free stands", () => {
 
 test("the countdown follows a clear answer only and starts at the send: a trip found by the check means the bike is already out", () => {
   const bike = source("components/bike-actions.tsx");
-  assert.match(bike, /const until = sentAt === null \? null : releaseUntil\(sentAt, tripId !== null\);\n\s+if \(until\) account\?\.released\(\{ place, until \}\);\n\s+else toaster\.confirm\(rideMessage\(place\.bikeNumber, tripId\)\);/);
-  assert.match(bike, /if \(settled\?\.kind === "done"\) finished\(action, tripId, null\);/);
-  assert.match(bike, /if \(outcome\.ok\) return finished\(action, "ongoing" in outcome \? outcome\.ongoing\?\.\[0\]\?\.id \?\? null : null, sentAt\);/);
-  assert.match(bike, /const sentAt = Date\.now\(\);\n\s+const outcome = await runOnce\(/);
+  assert.match(bike, /const until = sentAt === null \? null : releaseUntil\(sentAt, left\);\n\s+if \(until\) account\?\.released\(\{ place, until \}\);\n\s+else toaster\.confirm\(rideMessage\(place\.bikeNumber, tripId\)\);/);
+  assert.match(bike, /if \(settled\?\.kind === "done"\) finished\(action, \{ left: true, tripId \}, null\);/);
+  assert.match(bike, /confirmed: async \(answer\) => \{ if \(action === "unlock"\) ride = await rideAfter\([^\n]*place\.bikeNumber, sentAt, \(\) => accountJson\("\/api\/trips\/current"/, "read before the unlock lets go of the page");
+  assert.match(bike, /if \(!stamp\.live\(\)\) return;[^]*if \(outcome\.ok\) \{ finished\(action, ride, sentAt\); return; \}/);
+  assert.match(bike, /const sentAt = Date\.now\(\);\n\s+let ride: Ride = \{ left: false, tripId: null \};\n\s+const outcome = await runOnce\(/);
 });
 
 test("a clear answer read after the 60 seconds says that the delay has passed, unless Vélo’v lists the trip", () => {
@@ -90,14 +91,52 @@ test("a clear answer read after the 60 seconds says that the delay has passed, u
   assert.match(source("components/bike-actions.tsx"), /left \? "Le vélo est déverrouillé" : "Le délai est dépassé"/);
 });
 
+test("an answer read too late reads the trips again before it says that the delay has passed", async () => {
+  const sent = Date.parse("2026-10-29T12:00:00Z");
+  const trip = (id: string, bikeNumber: number, more: Partial<Trip> = {}) => ({ id, bikeNumber, startedAt: "2026-10-29T12:00:20Z", endedAt: null, ...more }) as Trip;
+  const late = () => sent + 240_000;
+  const read = (ongoing: Trip[] | null, latest: Trip | null = null) => async () => ({ ongoing, latest });
+  const unread = async () => { throw new Error("read"); };
+  assert.deepEqual(await rideAfter([trip("t-1", 20449)], 20449, sent, unread, late), { left: true, tripId: "t-1" });
+  assert.deepEqual(await rideAfter([], 20449, sent, read([trip("t-1", 20449)]), () => sent + 59_000), { left: false, tripId: null }, "in time, the countdown opens at once, without another reading");
+  assert.deepEqual(await rideAfter([], 20449, sent, read([trip("t-1", 20449)]), () => sent + 60_000), { left: true, tripId: "t-1" }, "asked again as soon as the minute is over");
+  assert.deepEqual(await rideAfter([], 20449, sent, read([trip("t-1", 20449)]), late), { left: true, tripId: "t-1" }, "the list came with the answer, before the bike left");
+  assert.deepEqual(await rideAfter([], 20449, sent, read([], trip("t-1", 20449, { endedAt: "2026-10-29T12:03:00Z" })), late), { left: true, tripId: null }, "the ride is already over");
+  assert.deepEqual(await rideAfter([], 20449, sent, read([], trip("t-0", 20449, { startedAt: "2026-10-29T11:56:00Z", endedAt: "2026-10-29T11:59:00Z" })), late), { left: false, tripId: null }, "a ride that ended before the unlock proves nothing");
+  assert.deepEqual(await rideAfter([], 20449, sent, unread, late), { left: false, tripId: null });
+  assert.deepEqual(await rideAfter([trip("t-9", 11111)], 20449, sent, read([trip("t-9", 11111)]), late), { left: false, tripId: null }, "the trip of another bike proves nothing");
+});
+
+test("« Le délai est dépassé » never stays over a trip that has started", () => {
+  assert.match(source("components/bike-actions.tsx"), /const gone = riding && !left;\n\s+useEffect\(\(\) => \{ if \(gone\) onClose\(\); \}, \[gone, onClose\]\);/);
+  assert.match(source("components/companion.tsx"), /riding=\{state\.kind === "ready" && Boolean\(state\.data\.ongoing\?\.some\(\(trip\) => trip\.bikeNumber === null \|\| trip\.bikeNumber === released\.place\.bikeNumber\)\)\}/);
+});
+
+test("the unlock window closes once the ride it announced is over", () => {
+  const release = { place: { bikeNumber: 20449 }, until: "2026-10-29T12:01:00.000Z" };
+  const trip = (bikeNumber: number, endedAt: string | null) => ({ id: "t-1", bikeNumber, startedAt: "2026-10-29T11:50:00Z", endedAt }) as Trip;
+  assert.equal(rideOver(release, trip(20449, "2026-10-29T12:15:00Z")), true);
+  assert.equal(rideOver(release, trip(20449, "2026-10-29T12:00:30Z")), true, "over within the minute");
+  assert.equal(rideOver(release, trip(20449, "2026-10-29T11:59:50Z")), false, "the ride before this unlock");
+  assert.equal(rideOver(release, trip(11111, "2026-10-29T12:15:00Z")), false);
+  assert.equal(rideOver(release, trip(20449, null)), false);
+  assert.equal(rideOver(release, null), false);
+  assert.match(source("components/companion.tsx"), /docked: \(tripId, latest\) => \{\n\s+setReleased\(\(current\) => current && rideOver\(current, latest\) \? null : current\);/);
+});
+
 test("a refused unlock from the booking banner leads to the station of the booking, where the other bikes are", () => {
   const companion = source("components/companion.tsx");
   assert.match(source("components/bike-actions.tsx"), /initial="unlock" dialog onDone=\{onClose\} onOther=\{onOther\}\/>/);
   assert.match(companion, /<UnlockModal booking=\{unlocking\} onClose=\{\(\) => setUnlocking\(null\)\} onOther=\{\(\) => findBike\(unlocking\.stationNumber\)\}\/>/);
   assert.match(companion, /function findBike\(stationNumber: number\) \{\n\s+setUnlocking\(null\);\n\s+setStationWanted\(stationNumber\);\n\s+navigate\("stations"\);/);
-  assert.equal(companion.match(/stationWanted=\{page === "stations" \? stationWanted : null\} onStationShown=\{stationShown\}/g)?.length, 2, "with or without the account");
+  assert.equal(companion.match(/stationWanted=\{page === "stations" \? stationWanted : null\} onWantedDone=\{wantedDone\}/g)?.length, 2, "with or without the account");
   assert.match(companion, /if \(pageFromHash\(\) !== "stations"\) setStationWanted\(null\);/, "a request that waits for the stations ends when the page is left");
-  assert.match(source("components/dashboard.tsx"), /if \(stationWanted === null \|\| !stations\.length\) return;\n\s+setFilter\("all"\);\n\s+setQuery\(""\);\n\s+setSelected\(stations\.find\(\(station\) => station\.number === stationWanted\)\?\.id \?\? null\);\n\s+onStationShown\?\.\(\);/);
+  assert.match(source("components/dashboard.tsx"), /onChange=\{\(event\) => \{ onWantedDone\?\.\(\); setQuery\(event\.target\.value\);/, "or when a station is searched instead");
+  assert.match(source("components/dashboard.tsx"), /function changeFilter\(next: StationFilter\) \{\n\s+onWantedDone\?\.\(\);/, "or another filter chosen");
+  assert.match(companion, /function connected\(\) \{[^}]*setStationWanted\(null\);/, "and at a new login");
+  assert.match(source("components/dashboard.tsx"), /if \(stationWanted === null \|\| !stations\.length\) return;\n\s+setFilter\("all"\);\n\s+setQuery\(""\);\n\s+setSelected\(stations\.find\(\(station\) => station\.number === stationWanted\)\?\.id \?\? null\);\n\s+setRecentred\(\(count\) => count \+ 1\);\n\s+onWantedDone\?\.\(\);/);
+  assert.match(source("components/dashboard.tsx"), /<StationMap [^\n]*recentred=\{recentred\}/);
+  assert.match(source("components/station-map.tsx"), /duration: 0\.5 \}\);\n  \}, \[selected, recentred\]\);/, "a station already chosen is centred again");
   assert.match(source("components/station-map.tsx"), /if \(element\.current\?\.clientWidth\) instance\.invalidateSize\(\);\n\s+const size = instance\.getSize\(\);/, "a map that was hidden until now centres the station with its new size");
 });
 

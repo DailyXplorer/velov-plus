@@ -116,7 +116,7 @@ test("the unlock instruction is given before confirming, since the sheet closes 
 
 test("F1: unlock and booking go through the shared operation store, and the drawers cannot close while sending", () => {
   const bike = source("components/bike-actions.tsx");
-  assert.match(bike, /await runOnce\(operations, key, \(\) => sendBikeAction\(action, \{ \.\.\.place, account: account\?\.email \?\? null \}\), \{ keep: true, meta: \{ stationNumber: place\.stationNumber, standNumber: place\.standNumber, bikeNumber: place\.bikeNumber \} \}\)/);
+  assert.match(bike, /await runOnce\(operations, key, \(\) => sendBikeAction\(action, \{ \.\.\.place, account: account\?\.email \?\? null \}\), \{\n\s+keep: true, meta: \{ stationNumber: place\.stationNumber, standNumber: place\.standNumber, bikeNumber: place\.bikeNumber, sentAt \},/);
   assert.match(bike, /useOperation\(keyOf\("unlock"\)\)/);
   assert.match(bike, /useOperation\(keyOf\("book"\)\)/);
   assert.doesNotMatch(bike, /inFlight/);

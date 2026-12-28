@@ -19,6 +19,16 @@ export function useSending(key?: string | null) {
   return operations.sending(key);
 }
 
+export function useHeldBack(held: boolean) {
+  useEffect(() => {
+    if (!held) return;
+    const hold = () => { if (!window.history.state?.held) window.history.pushState({ ...window.history.state, held: true }, "", window.location.href); };
+    hold();
+    window.addEventListener("popstate", hold);
+    return () => window.removeEventListener("popstate", hold);
+  }, [held]);
+}
+
 export function useAccountKey(account: string) {
   const [digest, setDigest] = useState<{ account: string; value: string } | null>(null);
   useEffect(() => {

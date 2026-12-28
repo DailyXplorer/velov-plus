@@ -10,6 +10,7 @@ export const OPERATIONS_KEY = "velov:operations:v1";
 export const OPERATIONS_LOCK = "velov:operations";
 export const SENDING_LIMIT = 2 * 60_000;
 export const ACTION_TIMEOUT = 65_000;
+export const CONFIRMED_LIMIT = 10_000;
 export const BUSY = "Une autre action est en cours. Attendez sa réponse avant de recommencer.";
 export const UNSAVED = "Ce navigateur ne peut pas suivre cette action. Rien n’a été envoyé.";
 export const UNSHARED = "Ce navigateur ne peut pas empêcher un double envoi depuis un autre onglet. Rien n’a été envoyé.";
@@ -172,7 +173,7 @@ export function createOperations(storage: () => Store | null, now: () => number 
 
 export type Operations = ReturnType<typeof createOperations>;
 
-export async function runOnce<T extends Outcome>(operations: Operations, key: string, send: () => Promise<T>, options?: { keep?: boolean; meta?: Meta }): Promise<T | Outcome | Blocked> {
+export async function runOnce<T extends Outcome>(operations: Operations, key: string, send: () => Promise<T>, { confirmed, ...options }: { keep?: boolean; meta?: Meta; confirmed?: (outcome: T | Outcome) => Promise<void> } = {}): Promise<T | Outcome | Blocked> {
   const started = await operations.begin(key, options);
   if (started !== "started") return started;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -183,6 +184,11 @@ export async function runOnce<T extends Outcome>(operations: Operations, key: st
   catch (error) { outcome = networkFailure("Le serveur ne répond pas.", error, startedAt); }
   finally { clearTimeout(timer); }
   if (!outcome.ok) journal(`${key.split(":")[0]} · ${technicalLine(outcome)}`);
+  if (outcome.ok && confirmed) {
+    const enough = new Promise<void>((resolve) => { timer = setTimeout(resolve, CONFIRMED_LIMIT); });
+    await Promise.race([confirmed(outcome), enough]).catch(() => {});
+    clearTimeout(timer);
+  }
   await operations.finish(key, outcome);
   return outcome;
 }

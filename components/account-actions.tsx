@@ -12,7 +12,7 @@ import { ACCOUNT_HEADER, type Operation, blockedMessage, runOnce, settleHeld } f
 import { sessionGate } from "@/lib/session-gate";
 import { autoSpendCheck, favoriteCheck, profileMeta, storedProfileCheck } from "@/lib/checks";
 import { readDashboard } from "./get-json";
-import { operations, useAccountKey, useOperation, useSending } from "./operations";
+import { operations, useAccountKey, useHeldBack, useOperation, useSending } from "./operations";
 import { topModal } from "./toast";
 import { Button, FavoriteToggle, Modal, SelectField } from "./ui";
 
@@ -49,6 +49,8 @@ function ConfirmDialog({ title, children, operationKey, meta, run, check, onDone
   const uncertain = operation?.status === "uncertain" ? operation.outcome ?? failure(0, "network", UNVERIFIED) : null;
   const shown = uncertain ?? (step.kind === "failed" ? step.outcome : null);
   const busy = sending && sendingHere || checking;
+  const heldByPage = useSending();
+  useHeldBack(busy && !heldByPage);
 
   async function verify() {
     if (!operationKey || checking) return;
@@ -127,7 +129,7 @@ export function AutoSpendSetting({ value, account, onChanged }: { value: boolean
   );
 }
 
-export function FavoriteButton({ station, favorite, account, onChanged }: { station: Station; favorite: boolean; account: string; onChanged: (number: number, favorite: boolean) => void }) {
+export function FavoriteButton({ station, favorite, account, onPress, onChanged }: { station: Station; favorite: boolean; account: string; onPress: () => void; onChanged: (number: number, favorite: boolean) => void }) {
   const [asking, setAsking] = useState(false);
   const star = useRef<HTMLButtonElement>(null);
   const digest = useAccountKey(account);
@@ -156,7 +158,7 @@ export function FavoriteButton({ station, favorite, account, onChanged }: { stat
 
   return (
     <>
-      <FavoriteToggle ref={star} favorite={sending ? next : favorite} pending={sending} onClick={() => void toggle()}/>
+      <FavoriteToggle ref={star} favorite={sending ? next : favorite} pending={sending} onClick={() => { onPress(); void toggle(); }}/>
       {asking ? (
         <ConfirmDialog title={next ? "Ajouter cette station à vos favoris ?" : "Retirer cette station de vos favoris ?"} onClose={() => setAsking(false)}
           operationKey={operationKey} meta={{ wanted: next ? 1 : 0 }}

@@ -18,6 +18,7 @@ type StationMapProps = {
   userPosition?: UserPosition | null;
   fit?: Point[] | null;
   metric?: PinMetric;
+  recentred?: number;
 };
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -36,7 +37,7 @@ function pinIcon(total: number, selected: boolean, metric: PinMetric) {
   return icon;
 }
 
-export default function StationMap({ stations, selected, onSelect, onClear, userPosition, fit, metric = "bikes" }: StationMapProps) {
+export default function StationMap({ stations, selected, onSelect, onClear, userPosition, fit, metric = "bikes", recentred = 0 }: StationMapProps) {
   const element = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const pins = useRef(new Map<string, Pin>());
@@ -156,7 +157,7 @@ export default function StationMap({ stations, selected, onSelect, onClear, user
     return () => { accuracy.remove(); dot.remove(); };
   }, [userPosition]);
 
-  useEffect(function panOnNewSelectionOnly() {
+  useEffect(function panOnNewSelectionOrRequest() {
     const instance = map.current;
     const station = current.current.find((station) => station.id === selected);
     if (!station || !instance) return;
@@ -169,7 +170,7 @@ export default function StationMap({ stations, selected, onSelect, onClear, user
     const zoom = instance.getZoom();
     const center = instance.unproject(instance.project([station.lat, station.lon], zoom).subtract(spot.subtract(middle)), zoom);
     instance.panTo(center, { animate: !reducedMotion(), duration: 0.5 });
-  }, [selected]);
+  }, [selected, recentred]);
 
   useEffect(function refitAfterPanSoRefitWins() {
     const instance = map.current;

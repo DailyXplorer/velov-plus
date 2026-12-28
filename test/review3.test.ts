@@ -205,10 +205,10 @@ test("a late « Trajet terminé », a pending unlock or a write callback never r
   const companion = source("components/companion.tsx");
   const docked = /docked: \(tripId, latest\) => \{[\s\S]*?\n      \},/.exec(companion)?.[0] ?? "";
   assert.match(docked, /const stamp = session\.current\.stamp\(\);/);
-  assert.match(docked, /if \(trip && stamp\.live\(\)\) setEnded\(trip\);/);
+  assert.match(docked, /if \(trip && stamp\.live\(\)\) announce\(trip\);/);
   for (const name of ["connected", "logout"]) {
     const body = new RegExp(`function ${name}\\(\\) \\{[\\s\\S]*?\\n  \\}`).exec(companion)?.[0] ?? "";
-    assert.match(body, /setEnded\(null\);/, name);
+    assert.match(body, /setEnded\(\[\]\);/, name);
     assert.match(body, /setUnlocking\(null\);/, name);
   }
   const dialog = source("components/account-actions.tsx");
@@ -243,10 +243,13 @@ test("the logout dialog cannot be closed while logging out, so a later error sta
 
 test("browser back is held while an action sends, and leaving a page closes its open dialog", () => {
   const companion = source("components/companion.tsx");
-  assert.match(companion, /const sending = useSending\(\);\n  useEffect\(\(\) => \{\n    if \(!sending\) return;\n    const hold = \(\) => window\.history\.pushState\(window\.history\.state, "", window\.location\.href\);\n    hold\(\);\n    window\.addEventListener\("popstate", hold\);\n    return \(\) => window\.removeEventListener\("popstate", hold\);\n  \}, \[sending\]\);/);
+  assert.match(companion, /useHeldBack\(useSending\(\)\);/);
+  assert.match(source("components/operations.ts"), /if \(!held\) return;\n    const hold = \(\) => \{ if \(!window\.history\.state\?\.held\) window\.history\.pushState\(\{ \.\.\.window\.history\.state, held: true \}, "", window\.location\.href\); \};\n    hold\(\);\n    window\.addEventListener\("popstate", hold\);\n    return \(\) => window\.removeEventListener\("popstate", hold\);\n  \}, \[held\]\);/);
+  assert.match(source("components/account-actions.tsx"), /const heldByPage = useSending\(\);\n\s+useHeldBack\(busy && !heldByPage\);/, "a question about a star holds it too, while it sends and while it checks");
   const modal = source("components/ui.tsx");
   assert.match(modal, /window\.addEventListener\("hashchange", leave\);/);
-  assert.match(modal, /const leave = \(\) => closing\.current\(\);/);
+  assert.match(modal, /const leave = \(\) => \{ left\.current = true; closing\.current\(\); \};/);
+  assert.match(modal, /closing\.current = onClose; if \(left\.current && !element\.current\?\.getClientRects\(\)\.length\) onClose\(\);/, "a window hidden with its page closes once its request ends; one still on screen, like the logout, stays to say how it ended");
 });
 
 test("parity: review counts are grouped, an uncertain unlock is re-read automatically, durations and logout match iOS", () => {

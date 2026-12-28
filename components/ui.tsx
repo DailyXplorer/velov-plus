@@ -194,9 +194,10 @@ export function SectionHeading({ title, children }: { title: string; children?: 
 export function Modal({ children, titleId, onClose, className = "" }: { children: ReactNode; titleId: string; onClose: () => void; className?: string }) {
   const element = useRef<HTMLDialogElement>(null);
   const closing = useRef(onClose);
-  useEffect(() => { closing.current = onClose; });
+  const left = useRef(false);
+  useEffect(() => { closing.current = onClose; if (left.current && !element.current?.getClientRects().length) onClose(); });
   useEffect(() => {
-    const leave = () => closing.current();
+    const leave = () => { left.current = true; closing.current(); };
     window.addEventListener("hashchange", leave);
     return () => window.removeEventListener("hashchange", leave);
   }, []);

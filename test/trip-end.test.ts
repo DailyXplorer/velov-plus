@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { type Trip, rateBodySchema } from "../lib/models.ts";
-import { type Stars, type TripCheck, UNLOCK_GRACE, WATCH_BACKOFF_CAP, WATCH_CAP, WATCH_INTERVAL, createDockWatch, dismissTrip, greetingOf, sendStars, starLabels, tripToGreet, wasDismissed } from "../lib/trip-end.ts";
+import { type Stars, type TripCheck, UNLOCK_GRACE, WATCH_BACKOFF_CAP, WATCH_CAP, WATCH_INTERVAL, createDockWatch, dismissTrip, greetingOf, sameTrips, sendStars, starLabels, tripToGreet, wasDismissed } from "../lib/trip-end.ts";
 import { HISTORY_LAG, isUncertain } from "../lib/outcome.ts";
 import { SENDING_LIMIT, createOperations, runOnce, settleHeld } from "../lib/operations.ts";
 
@@ -88,12 +88,12 @@ function harness() {
   let nextId = 0;
   const pending: { resolve: (value: TripCheck) => void; reject: (error: Error) => void }[] = [];
   const docked: { tripId: string; latest: Trip | null }[] = [];
-  const started: string[] = [];
+  const listed: string[][] = [];
   let checks = 0;
   const watch = createDockWatch({
     check: () => { checks += 1; return new Promise<TripCheck>((resolve, reject) => pending.push({ resolve, reject })); },
     docked: (tripId, latest) => docked.push({ tripId, latest }),
-    started: (tripId) => started.push(tripId),
+    listed: (ongoing) => listed.push(ongoing.map((item) => item.id)),
     visible: () => visible,
     now: () => clock,
     setTimer: (run, ms) => { const id = nextId++; timers.push({ at: clock + ms, run, id }); return id as unknown as ReturnType<typeof setTimeout>; },
@@ -101,7 +101,7 @@ function harness() {
   });
   const flush = () => new Promise((resolve) => setImmediate(resolve));
   return {
-    watch, docked, started, timers,
+    watch, docked, listed, timers,
     get checks() { return checks; },
     get inFlight() { return pending.length; },
     async advance(ms: number) {
@@ -127,6 +127,7 @@ function harness() {
 }
 const riding = (id: string): TripCheck => ({ ongoing: [trip(id, null, { status: "STARTED" })], latest: null });
 const none = (latest: Trip | null = null): TripCheck => ({ ongoing: [], latest });
+const over = (id: string, extra: Partial<Trip> = {}) => none(trip(id, "2026-10-29T12:00:30Z", extra));
 
 test("without an ongoing trip the watch sends nothing, ever", async () => {
   const h = harness();
@@ -181,7 +182,7 @@ test("a hidden page pauses the watch; coming back checks at once", async () => {
   assert.equal(h.checks, 0);
   await h.setVisible(true);
   assert.equal(h.checks, 1);
-  await h.answer(none());
+  await h.answer(over("ride"));
   assert.deepEqual(h.docked.map((item) => item.tripId), ["ride"]);
 });
 
@@ -213,38 +214,271 @@ test("after an unlock, the watch waits for the trip to show up, then for it to e
   await h.advance(WATCH_INTERVAL);
   await h.answer(riding("fresh"));
   await h.advance(WATCH_INTERVAL);
-  await h.answer(none());
+  await h.answer(over("fresh"));
   assert.deepEqual(h.docked.map((item) => item.tripId), ["fresh"]);
 });
 
-test("an unlocked watch reports the trip start exactly once, so Accueil reloads for the ride", async () => {
+test("every reading gives the ongoing trips, so the banner never depends on the account being read again", async () => {
   const h = harness();
-  h.watch.follow(null);
+  h.watch.follow(null, 20449);
   await h.advance(WATCH_INTERVAL);
   await h.answer(none());
-  assert.deepEqual(h.started, []);
   await h.advance(WATCH_INTERVAL);
   await h.answer(riding("fresh"));
   await h.advance(WATCH_INTERVAL);
+  await h.answer(new Error("offline"));
+  await h.advance(2 * WATCH_INTERVAL);
   await h.answer(riding("fresh"));
-  assert.deepEqual(h.started, ["fresh"]);
-  const followed = harness();
-  followed.watch.follow("known");
-  await followed.advance(WATCH_INTERVAL);
-  await followed.answer(riding("known"));
-  assert.deepEqual(followed.started, [], "a ride already on screen is not reported again");
+  assert.deepEqual(h.listed, [[], ["fresh"], ["fresh"]]);
+  assert.equal(sameTrips([trip("fresh", null)], [trip("fresh", null)]), true);
+  assert.equal(sameTrips([], [trip("fresh", null)]), false);
+  assert.equal(sameTrips([trip("fresh", null), trip("other", null)], [trip("fresh", null)]), false);
+  assert.equal(sameTrips([trip("fresh", null), trip("other", null)], [trip("other", null), trip("fresh", null)]), true, "the banner keeps its ride when only the order changes");
+  assert.equal(sameTrips([trip("other", null)], [trip("fresh", null)]), false);
+  assert.equal(sameTrips(null, []), false, "trips that could not be read are not an empty list");
+  assert.match(readFileSync("components/companion.tsx", "utf8"), /listed: \(ongoing\) => \{\n\s+const riding = ongoing\.filter\(\(trip\) => !dockedTrips\.current\.has\(trip\.id\)\);\n\s+setState\(\(current\) => current\.kind !== "ready" \|\| sameTrips\(current\.data\.ongoing, riding\) \? current/);
 });
 
-test("an unlock that already names its trip reports the start at once, so Accueil reloads for the ride", async () => {
+test("an unlock that already names its trip reads it at once", async () => {
   const h = harness();
   h.watch.follow("fresh", 20449);
-  assert.deepEqual(h.started, ["fresh"]);
-  h.watch.follow("fresh", 20449);
-  h.watch.follow("fresh");
-  await h.advance(WATCH_INTERVAL);
-  await h.answer(riding("fresh"));
-  assert.deepEqual(h.started, ["fresh"]);
+  await h.advance(0);
   assert.equal(h.checks, 1);
+  h.watch.follow("fresh");
+  await h.answer(riding("fresh"));
+  assert.deepEqual(h.listed, [["fresh"]]);
+  await h.advance(WATCH_INTERVAL);
+  assert.equal(h.checks, 2);
+});
+
+test("a second bike unlocked before the end of the first ride is seen: both rides are followed", async () => {
+  const h = harness();
+  h.watch.follow("first");
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(riding("first"));
+  h.watch.follow(null, 20449);
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(none(trip("first", "2026-10-29T12:00:30Z", { bikeNumber: 11111 })));
+  assert.deepEqual(h.docked.map((item) => item.tripId), ["first"]);
+  assert.equal(h.watch.active, true, "the second bike is still in its dock");
+  await h.advance(WATCH_INTERVAL);
+  await h.answer({ ongoing: [trip("second", null, { bikeNumber: 20449 })], latest: null });
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(over("second"));
+  assert.deepEqual(h.docked.map((item) => item.tripId), ["first", "second"]);
+  while (h.watch.active) { await h.advance(WATCH_INTERVAL); if (h.inFlight) await h.answer(over("second")); }
+  assert.equal(h.docked.length, 2);
+});
+
+test("the ride that is ending does not answer for its own bike unlocked again", async () => {
+  const h = harness();
+  const first = trip("first", null, { bikeNumber: 20449 });
+  h.watch.follow("first");
+  await h.advance(WATCH_INTERVAL);
+  await h.answer({ ongoing: [first], latest: null });
+  h.watch.follow(null, 20449);
+  await h.advance(WATCH_INTERVAL);
+  await h.answer({ ongoing: [first], latest: null });
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(none({ ...first, startedAt: "2026-10-29T11:59:00Z", endedAt: "2026-10-29T12:00:10Z" }));
+  assert.deepEqual(h.docked.map((item) => item.tripId), ["first"]);
+  assert.equal(h.watch.active, true, "the second unlock is still waited for");
+});
+
+test("an unlock starts the three hours again", async () => {
+  const h = harness();
+  h.watch.follow("ride");
+  for (let elapsed = WATCH_INTERVAL; elapsed < WATCH_CAP; elapsed += WATCH_INTERVAL) { await h.advance(WATCH_INTERVAL); await h.answer(riding("ride")); }
+  h.watch.follow(null, 20449);
+  await h.advance(WATCH_INTERVAL);
+  assert.equal(h.inFlight, 1);
+});
+
+test("a ride replaced by another one between two readings is announced once the history can show it", async () => {
+  const h = harness();
+  h.watch.follow("first");
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(riding("second"));
+  assert.equal(h.docked.length, 0, "the history is not read while a ride goes on");
+  assert.deepEqual(h.listed, [["second"]]);
+  for (let elapsed = 0; elapsed < HISTORY_LAG; elapsed += WATCH_INTERVAL) { await h.advance(WATCH_INTERVAL); await h.answer(riding("second")); }
+  assert.deepEqual(h.docked, [{ tripId: "first", latest: null }]);
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(over("second"));
+  assert.deepEqual(h.docked.map((item) => item.tripId), ["first", "second"]);
+});
+
+test("one empty list never ends a ride: the history has to show it", async () => {
+  const h = harness();
+  const old = trip("old", "2026-10-29T10:00:00Z");
+  h.watch.follow("ride", 20449);
+  await h.advance(0);
+  await h.answer(none(old));
+  assert.equal(h.docked.length, 0);
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(riding("ride"));
+  assert.deepEqual(h.listed.at(-1), ["ride"]);
+  for (let turn = 0; turn < HISTORY_LAG / WATCH_INTERVAL; turn++) { await h.advance(WATCH_INTERVAL); await h.answer(riding("ride")); }
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(none(old));
+  assert.equal(h.docked.length, 0, "missing for the first time, whatever was missing before");
+  await h.advance(WATCH_INTERVAL);
+  const finished = trip("ride", "2026-10-29T12:03:00Z");
+  await h.answer(none(finished));
+  assert.deepEqual(h.docked, [{ tripId: "ride", latest: finished }]);
+});
+
+test("a ride the history never shows is over two minutes after it left the list", async () => {
+  const h = harness();
+  h.watch.follow("ride");
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(none());
+  for (let elapsed = WATCH_INTERVAL; elapsed < HISTORY_LAG; elapsed += WATCH_INTERVAL) { await h.advance(WATCH_INTERVAL); await h.answer(none()); }
+  assert.equal(h.docked.length, 0);
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(none());
+  assert.deepEqual(h.docked, [{ tripId: "ride", latest: null }]);
+  assert.equal(h.watch.active, false);
+});
+
+test("the same bike unlocked again is followed, even when the answer still names the ride before", async () => {
+  const h = harness();
+  h.watch.follow("first");
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(riding("first"));
+  h.watch.follow("first", 20449);
+  await h.advance(0);
+  await h.answer(over("first"));
+  assert.deepEqual(h.docked.map((item) => item.tripId), ["first"]);
+  h.watch.follow("first", 20449);
+  await h.advance(0);
+  await h.answer(over("first"));
+  assert.equal(h.watch.active, true, "the second unlock is still waited for");
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(riding("second"));
+  assert.deepEqual(h.listed.at(-1), ["second"]);
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(over("second"));
+  assert.deepEqual(h.docked.map((item) => item.tripId), ["first", "second"]);
+});
+
+test("a ride made with the page hidden does not use up the next unlock of the same bike", async () => {
+  const h = harness();
+  h.watch.follow(null, 20449);
+  await h.setVisible(false);
+  await h.advance(10 * 60_000);
+  await h.setVisible(true);
+  await h.answer(new Error("offline"));
+  h.watch.follow(null, 20449);
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(none(trip("first", "2026-10-29T12:08:00Z", { startedAt: "2026-10-29T12:00:10Z" })));
+  assert.deepEqual(h.docked.map((item) => item.tripId), ["first"]);
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(riding("second"));
+  assert.deepEqual(h.listed.at(-1), ["second"]);
+  assert.equal(h.watch.active, true);
+});
+
+test("a ride still listed is not over, and the ride of another bike is not this unlock", async () => {
+  const h = harness();
+  h.watch.follow(null, 20449);
+  await h.advance(WATCH_INTERVAL);
+  const ride = trip("ride", "2026-10-29T12:00:15Z", { startedAt: "2026-10-29T12:00:05Z" });
+  await h.answer({ ongoing: [ride], latest: ride });
+  assert.deepEqual(h.docked, []);
+  const other = harness();
+  other.watch.follow(null, 20449);
+  await other.advance(WATCH_INTERVAL);
+  await other.answer(none({ ...ride, bikeNumber: 11111 }));
+  assert.deepEqual(other.docked, []);
+});
+
+test("each ride has its own sheet, one after the other, and none comes back once closed", () => {
+  const companion = readFileSync("components/companion.tsx", "utf8");
+  assert.match(companion, /const announce = useCallback\(\(trip: Trip\) => \{ if \(!wasDismissed\(browserStorage\(\), trip\.id\)\) setEnded\(\(trips\) => trips\.some\(\(item\) => item\.id === trip\.id\) \? trips : \[\.\.\.trips, trip\]\); \}, \[\]\);/);
+  assert.match(companion, /<TripEndedSheet key=\{ended\[0\]\.id\} trip=\{ended\[0\]\} onClose=\{\(\) => setEnded\(\(trips\) => trips\.filter\(\(item\) => item\.id !== ended\[0\]\.id\)\)\}\/>/, "the stars of a ride never move to the next one");
+  assert.match(companion, /data\?\.trips\?\.find\(\(item\) => item\.id === tripId\) \?\? \(latest\?\.id === tripId \? latest : null\)/, "only the ride that ended is announced");
+  assert.match(companion, /unlocked: \(tripId: string \| null, bikeNumber: number, sentAt\?: number\) => watch\.current\?\.follow\(tripId, bikeNumber, sentAt\)/);
+  assert.match(companion, /if \(state\.kind === "signedOut"\) \{ watch\.current\?\.stop\(\); return; \}/);
+  assert.match(companion, /document\.addEventListener\("visibilitychange", changed\);/);
+  assert.match(companion, /if \(trip\) watch\.current\?\.follow\(trip\.id\);/);
+  assert.match(companion, /visible: \(\) => document\.visibilityState === "visible"/);
+  const actions = readFileSync("components/bike-actions.tsx", "utf8");
+  assert.match(actions, /else \{\n\s+account\?\.unlocked\(tripId, place\.bikeNumber, sentAt \?\? undefined\);/);
+  assert.match(actions, /if \(action === "unlock" && isUncertain\(outcome\)\) account\?\.unlocked\(null, place\.bikeNumber, sentAt\);/);
+  const velov = /export async function getTripCheck[\s\S]*?\n\}/.exec(readFileSync("lib/velov.ts", "utf8"))![0];
+  assert.match(velov, /if \(error instanceof VelovError && error\.code === "expired"\) throw error; return null;/);
+  assert.match(velov, /if \(!history\) return \{ ongoing: null, latest: null \};/);
+});
+
+test("a reading sent before the ride was found never ends it", async () => {
+  const h = harness();
+  h.watch.follow(null, 20449);
+  await h.advance(WATCH_INTERVAL);
+  h.watch.follow("fresh", 20449);
+  await h.advance(1_000);
+  await h.answer(none());
+  assert.deepEqual(h.docked, []);
+  assert.deepEqual(h.listed, []);
+  await h.advance(0);
+  await h.answer(riding("fresh"));
+  assert.deepEqual(h.listed, [["fresh"]]);
+});
+
+test("a new unlock is read after 20 seconds, whatever failed before it", async () => {
+  const h = harness();
+  h.watch.follow(null, 20449);
+  for (const wait of [1, 2]) { await h.advance(wait * WATCH_INTERVAL); await h.answer(new Error("offline")); }
+  await h.advance(5_000);
+  h.watch.follow(null, 20449);
+  await h.advance(WATCH_INTERVAL);
+  assert.equal(h.checks, 3);
+});
+
+test("a ride is announced once, and never taken for the next unlock of the same bike", async () => {
+  const h = harness();
+  h.watch.follow(null, 20449);
+  await h.advance(WATCH_INTERVAL);
+  const ridden = trip("ridden", "2026-10-29T12:00:15Z", { startedAt: "2026-10-29T12:00:05Z", bikeNumber: 20449 });
+  await h.answer(none(ridden));
+  h.watch.follow(null, 20449);
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(none(ridden));
+  assert.equal(h.docked.length, 1);
+  assert.equal(h.watch.active, true, "the second unlock is still waited for");
+  await h.advance(WATCH_INTERVAL);
+  await h.answer({ ongoing: [trip("ridden", null, { bikeNumber: 20449 })], latest: null });
+  assert.equal(h.watch.active, true, "even if the first ride is listed again for a moment");
+  await h.advance(WATCH_INTERVAL);
+  await h.answer({ ongoing: [trip("again", null, { bikeNumber: 20449 })], latest: null });
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(none(trip("again", "2026-10-29T12:01:15Z", { bikeNumber: 20449 })));
+  assert.deepEqual(h.docked.map((item) => item.tripId), ["ridden", "again"]);
+  h.watch.follow(null, 20117);
+  while (h.watch.active) { await h.advance(WATCH_INTERVAL); if (h.inFlight) await h.answer(none()); }
+  assert.equal(h.docked.length, 2, "nor two minutes after it was listed again");
+});
+
+test("the two minutes start at the answer, and the ride may start a little before the unlock on Vélo’v’s clock", async () => {
+  const h = harness();
+  h.watch.follow(null, 20449, now - 70_000);
+  for (let elapsed = WATCH_INTERVAL; elapsed < UNLOCK_GRACE; elapsed += WATCH_INTERVAL) { await h.advance(WATCH_INTERVAL); await h.answer(none()); }
+  assert.equal(h.watch.active, true);
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(none(trip("early", "2026-10-29T12:01:00Z", { startedAt: "2026-10-29T11:56:00Z" })));
+  assert.deepEqual(h.docked.map((item) => item.tripId), ["early"]);
+});
+
+test("an older ride of another bike does not answer for the bike unlocked last", async () => {
+  const h = harness();
+  await h.setVisible(false);
+  h.watch.follow(null, 11111);
+  await h.advance(30 * 60_000);
+  h.watch.follow(null, 20449);
+  await h.setVisible(true);
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(none(trip("old", "2026-10-29T12:10:00Z", { startedAt: "2026-10-29T12:01:00Z", bikeNumber: 20449 })));
+  assert.deepEqual(h.docked, []);
 });
 
 test("a ride that starts and docks while the page is hidden still ends with « Trajet terminé »", async () => {
@@ -276,6 +510,61 @@ test("an unlock that never turns into a trip stops the watch after the grace per
   }
   assert.equal(h.docked.length, 0);
   assert.equal(h.checks, UNLOCK_GRACE / WATCH_INTERVAL);
+});
+
+test("a bike unlocked again is followed for as long as the first time", async () => {
+  const h = harness();
+  h.watch.follow(null, 20449);
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(none());
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(none());
+  await h.advance(35_000);
+  if (h.inFlight) await h.answer(none());
+  h.watch.follow(null, 20449);
+  for (let turn = 0; turn < 3; turn++) { await h.advance(WATCH_INTERVAL); await h.answer(none()); }
+  assert.equal(h.watch.active, true, "two minutes after the first unlock, the second one is still followed");
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(riding("again"));
+  assert.deepEqual(h.listed.at(-1), ["again"]);
+  while (h.watch.active) { await h.advance(WATCH_INTERVAL); if (h.inFlight) await h.answer(none()); }
+  assert.equal(h.docked.length, 1);
+});
+
+test("the bike unlocked last is the one whose ride is announced", async () => {
+  const h = harness();
+  h.watch.follow(null, 20449);
+  await h.advance(10_000);
+  h.watch.follow(null, 20117);
+  await h.setVisible(false);
+  await h.advance(10 * 60_000);
+  await h.setVisible(true);
+  const ridden = trip("ridden", "2026-10-29T12:08:00Z", { startedAt: "2026-10-29T12:01:00Z", bikeNumber: 20117 });
+  await h.answer(none(ridden));
+  assert.deepEqual(h.docked, [{ tripId: "ridden", latest: ridden }]);
+});
+
+test("a ride found over by a late check still counts from the first unlock", async () => {
+  const h = harness();
+  h.watch.follow(null, 20449);
+  await h.setVisible(false);
+  await h.advance(20 * 60_000);
+  h.watch.follow(null, 20449);
+  await h.setVisible(true);
+  const ridden = trip("ridden", "2026-10-29T12:08:00Z", { startedAt: "2026-10-29T12:01:00Z", bikeNumber: 20449 });
+  if (!h.inFlight) await h.advance(WATCH_INTERVAL);
+  await h.answer(none(ridden));
+  assert.deepEqual(h.docked, [{ tripId: "ridden", latest: ridden }]);
+});
+
+test("an answer read long after the unlock still finds the ride made meanwhile", async () => {
+  const h = harness();
+  await h.advance(15 * 60_000);
+  h.watch.follow(null, 20449, now);
+  await h.advance(WATCH_INTERVAL);
+  const ridden = trip("ridden", "2026-10-29T12:08:00Z", { startedAt: "2026-10-29T12:01:00Z", bikeNumber: 20449 });
+  await h.answer(none(ridden));
+  assert.deepEqual(h.docked, [{ tripId: "ridden", latest: ridden }]);
 });
 
 test("stopping drops the answer of a check already sent, even once a new ride is followed", async () => {
@@ -354,7 +643,7 @@ test("F7: stopping and following again during a slow check still leaves exactly 
   assert.equal(h.timers.length, 1);
   await h.advance(WATCH_INTERVAL);
   assert.equal(h.checks, 2);
-  await h.answer(none());
+  await h.answer(over("next"));
   assert.deepEqual(h.docked.map((item) => item.tripId), ["next"]);
 });
 

@@ -5,7 +5,8 @@ import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState
 import { z } from "zod";
 import { ArrowClockwiseIcon, BicycleIcon, CaretDownIcon, ChartIcon, HouseIcon, MapPinIcon, SignOutIcon, StarFourIcon, UserCircleIcon, WarningCircleIcon, XIcon } from "./icons";
 import { bookingSchema, dashboardSchema, type Booking, type Dashboard, type LoadError, type Page, type Trip } from "@/lib/models";
-import { createDockWatch, greetingOf, tripCheckSchema } from "@/lib/trip-end";
+import { rideOver } from "@/lib/bike-action";
+import { createDockWatch, greetingOf, sameTrips, tripCheckSchema, wasDismissed } from "@/lib/trip-end";
 import { createRefreshGate, createRevisionLoader, createThrottle } from "@/lib/refresh-gate";
 import { sessionGate } from "@/lib/session-gate";
 import { whenIdle } from "@/lib/idle";
@@ -22,7 +23,7 @@ import { ApiError, getJson, loadError } from "./get-json";
 import { REFRESH_FAILED, toaster } from "@/lib/toast";
 import { TripEndedSheet } from "./trip-sheet";
 import { useStations } from "./use-stations";
-import { operations, useAccountKey, useSending } from "./operations";
+import { operations, useAccountKey, useHeldBack, useSending } from "./operations";
 import { ACCOUNT_HEADER } from "@/lib/operations";
 
 const navigation = [
@@ -70,24 +71,18 @@ export function Companion({ start }: { start: StartMode }) {
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [unlocking, setUnlocking] = useState<Booking | null>(null);
-  const [ended, setEnded] = useState<Trip | null>(null);
+  const [ended, setEnded] = useState<Trip[]>([]);
+  const announce = useCallback((trip: Trip) => { if (!wasDismissed(browserStorage(), trip.id)) setEnded((trips) => trips.some((item) => item.id === trip.id) ? trips : [...trips, trip]); }, []);
   const [released, setReleased] = useState<Release | null>(null);
   const [standsAsked, setStandsAsked] = useState(0);
   const [stationWanted, setStationWanted] = useState<number | null>(null);
-  const stationShown = useCallback(() => setStationWanted(null), []);
+  const wantedDone = useCallback(() => setStationWanted(null), []);
   const watch = useRef<ReturnType<typeof createDockWatch> | null>(null);
   const dockedTrips = useRef(new Set<string>());
   const greeted = useRef(false);
   const refreshGate = useRef(createRefreshGate());
   const session = useRef(sessionGate);
-  const sending = useSending();
-  useEffect(() => {
-    if (!sending) return;
-    const hold = () => window.history.pushState(window.history.state, "", window.location.href);
-    hold();
-    window.addEventListener("popstate", hold);
-    return () => window.removeEventListener("popstate", hold);
-  }, [sending]);
+  useHeldBack(useSending());
   const [kept, setKept] = useState(new Set<Page>());
   if (page && mapPages.has(page) && !kept.has(page)) setKept(new Set(kept).add(page));
   const ready = state.kind === "ready";
@@ -108,7 +103,7 @@ export function Companion({ start }: { start: StartMode }) {
     session.current.close();
     forgetSession();
     setBookings([]);
-    setEnded(null);
+    setEnded([]);
     setUnlocking(null);
     setReleased(null);
     setState({ kind: "signedOut", message: "Votre session a expiré. Reconnectez-vous." });
@@ -116,7 +111,7 @@ export function Companion({ start }: { start: StartMode }) {
   const email = state.kind === "ready" ? state.data.profile.email : null;
   const emailKey = useAccountKey(email ?? "");
   useEffect(() => { shownAccount.current = email ? emailKey : null; }, [email, emailKey]);
-  const account = useMemo(() => ({ email, bookings, changed: () => { forgetStats(); void loadBookings(); }, unlocked: (tripId: string | null, bikeNumber: number) => watch.current?.follow(tripId, bikeNumber), released: setReleased, expired: expire }), [email, bookings, loadBookings, expire]);
+  const account = useMemo(() => ({ email, bookings, changed: () => { forgetStats(); void loadBookings(); }, unlocked: (tripId: string | null, bikeNumber: number, sentAt?: number) => watch.current?.follow(tripId, bikeNumber, sentAt), released: setReleased, expired: expire }), [email, bookings, loadBookings, expire]);
 
   const [dashboard] = useState(() => createRevisionLoader<Dashboard>(async () => {
     const stamp = session.current.stamp();
@@ -158,22 +153,26 @@ export function Companion({ start }: { start: StartMode }) {
         });
       },
       docked: (tripId, latest) => {
+        setReleased((current) => current && rideOver(current, latest) ? null : current);
         const stamp = session.current.stamp();
         dockedTrips.current.add(tripId);
         forgetStats();
         void loadDashboard().then((data) => {
           const trip = data?.trips?.find((item) => item.id === tripId) ?? (latest?.id === tripId ? latest : null);
-          if (trip && stamp.live()) setEnded(trip);
+          if (trip && stamp.live()) announce(trip);
         });
       },
-      started: () => { void loadDashboard(); },
+      listed: (ongoing) => {
+        const riding = ongoing.filter((trip) => !dockedTrips.current.has(trip.id));
+        setState((current) => current.kind !== "ready" || sameTrips(current.data.ongoing, riding) ? current : { kind: "ready", data: { ...current.data, ongoing: riding } });
+      },
       visible: () => document.visibilityState === "visible"
     });
     watch.current = current;
     const changed = () => current.visibilityChanged();
     document.addEventListener("visibilitychange", changed);
     return () => { document.removeEventListener("visibilitychange", changed); current.stop(); watch.current = null; };
-  }, [loadDashboard, expire]);
+  }, [loadDashboard, expire, announce]);
 
   useEffect(() => {
     if (state.kind === "signedOut") { watch.current?.stop(); return; }
@@ -183,8 +182,8 @@ export function Companion({ start }: { start: StartMode }) {
     if (greeted.current) return;
     const greeting = greetingOf(state.data, browserStorage());
     greeted.current = greeting.done;
-    if (greeting.trip) setEnded(greeting.trip);
-  }, [state]);
+    if (greeting.trip) announce(greeting.trip);
+  }, [state, announce]);
 
   useEffect(() => {
     const changed = () => {
@@ -208,10 +207,11 @@ export function Companion({ start }: { start: StartMode }) {
 
   function connected() {
     session.current.end();
-    setEnded(null);
+    setEnded([]);
     setUnlocking(null);
     setReleased(null);
     setStandsAsked(0);
+    setStationWanted(null);
     forgetStats();
     setState({ kind: "loading" });
     dashboard.bump();
@@ -250,7 +250,7 @@ export function Companion({ start }: { start: StartMode }) {
       setBookings([]);
       dropStats();
       void operations.drop("profile:");
-      setEnded(null);
+      setEnded([]);
       setUnlocking(null);
       setReleased(null);
       setState({ kind: "signedOut", message: answer.success && answer.data.remoteLogout === false ? remoteLogoutUnconfirmed : null });
@@ -313,7 +313,7 @@ export function Companion({ start }: { start: StartMode }) {
           </header>
           <main id="main-content" className="main-content" tabIndex={-1}>
             {trip && data ? (
-              <OngoingBanner trip={trip} onFindStand={() => { setStandsAsked((asked) => asked + 1); navigate("stations"); }}>
+              <OngoingBanner trip={trip} onFindStand={() => { setStationWanted(null); setStandsAsked((asked) => asked + 1); navigate("stations"); }}>
                 <ViaAction stations={stationData?.stations ?? []} account={data.profile.email} tripId={trip.id}/>
               </OngoingBanner>
             ) : null}
@@ -322,7 +322,7 @@ export function Companion({ start }: { start: StartMode }) {
               page && mapPages.has(page) ? (
                 <BookingsContext.Provider value={null}>
                   <LoadFailure failure={state} layout="banner" pending={refreshing} onRetry={() => void loadDashboard()}> Les stations restent disponibles.</LoadFailure>
-                  <div className="page-slot"><StationsPage resource={stations} reload={reloadStations} reloading={stationsPending} favorites={NO_FAVORITES} stationWanted={page === "stations" ? stationWanted : null} onStationShown={stationShown} account={null} onFavorite={null}/></div>
+                  <div className="page-slot"><StationsPage resource={stations} reload={reloadStations} reloading={stationsPending} favorites={NO_FAVORITES} stationWanted={page === "stations" ? stationWanted : null} onWantedDone={wantedDone} account={null} onFavorite={null}/></div>
                 </BookingsContext.Provider>
               ) : <LoadFailure failure={state} layout="page" pending={refreshing} onRetry={() => void loadDashboard()}/>
             ) : (
@@ -334,7 +334,7 @@ export function Companion({ start }: { start: StartMode }) {
                   </details>
                 ) : null}
                 {kept.has("overview") ? <div className="page-slot" hidden={page !== "overview"}><Overview data={state.data} stations={stations} navigate={navigate} reload={reloadStations} reloading={stationsPending}/></div> : null}
-                {kept.has("stations") ? <div className="page-slot" hidden={page !== "stations"}><StationsPage resource={stations} reload={reloadStations} reloading={stationsPending} favorites={state.data.profile.favorites} account={state.data.profile.email} onFavorite={setFavorite} standsAsked={standsAsked} stationWanted={page === "stations" ? stationWanted : null} onStationShown={stationShown}/></div> : null}
+                {kept.has("stations") ? <div className="page-slot" hidden={page !== "stations"}><StationsPage resource={stations} reload={reloadStations} reloading={stationsPending} favorites={state.data.profile.favorites} account={state.data.profile.email} onFavorite={setFavorite} standsAsked={standsAsked} stationWanted={page === "stations" ? stationWanted : null} onWantedDone={wantedDone}/></div> : null}
                 {page === "trips" ? <TripsPage data={state.data}/>
                     : page === "stats" ? <StatsPage account={state.data.profile.email}/>
                     : page === "points" ? <PointsPage data={state.data} onAutoSpend={setAutoSpend} onChanged={() => { forgetStats(); void loadDashboard(); }}/>
@@ -368,8 +368,8 @@ export function Companion({ start }: { start: StartMode }) {
           </Modal>
         ) : null}
         {unlocking ? <UnlockModal booking={unlocking} onClose={() => setUnlocking(null)} onOther={() => findBike(unlocking.stationNumber)}/> : null}
-        {released ? <ReleaseSheet release={released} onClose={() => setReleased(null)}/> : null}
-        {ended ? <TripEndedSheet trip={ended} onClose={() => setEnded(null)}/> : null}
+        {released ? <ReleaseSheet release={released} riding={state.kind === "ready" && Boolean(state.data.ongoing?.some((trip) => trip.bikeNumber === null || trip.bikeNumber === released.place.bikeNumber))} onClose={() => setReleased(null)}/> : null}
+        {ended.length ? <TripEndedSheet key={ended[0].id} trip={ended[0]} onClose={() => setEnded((trips) => trips.filter((item) => item.id !== ended[0].id))}/> : null}
       </div>
     </BookingsContext.Provider>
   );
