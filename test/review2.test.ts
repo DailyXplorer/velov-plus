@@ -13,7 +13,7 @@ import { type Stats, COMPLETE_TTL, PARTIAL_TTL, createStatsCache } from "../lib/
 import { createThrottle } from "../lib/refresh-gate.ts";
 import { RATE_LIMITED, clientAddress, createRateLimit } from "../lib/rate-limit.ts";
 import { type Booking, type Outcome, type Trip, formatCount, formatCountSans, formatDuration, formatPhone } from "../lib/models.ts";
-import { HISTORY_LAG, NOT_APPLIED, isUncertain, noAnswer } from "../lib/outcome.ts";
+import { BOOKING_LAPSED, HISTORY_LAG, NOT_APPLIED, isUncertain, noAnswer, refusesBike } from "../lib/outcome.ts";
 
 const realFetch = globalThis.fetch;
 beforeEach(() => { globalThis.fetch = (() => { throw new Error("network call in a unit test"); }) as typeof fetch; });
@@ -160,14 +160,38 @@ test("a ride that is already over when the check finds it is announced as over",
 
 test("F3: an uncertain booking is settled by the bookings list only", () => {
   const booking = (bikeNumber: number | null) => ({ id: "b", stationNumber: 2002, stationName: "Bellecour", standNumber: 12, bikeNumber, endsAt: null, lat: null, lon: null }) satisfies Booking;
-  assert.equal(bookingCheck([booking(20449)], 20449), "applied");
-  assert.equal(bookingCheck([], 20449), "unchanged");
-  assert.equal(bookingCheck([booking(111)], 20449), "unchanged");
-  assert.equal(bookingCheck([booking(null)], 20449), "unknown");
-  assert.equal(bookingCheck(null, 20449), "unknown");
+  const sentAt = Date.parse("2026-10-29T12:00:00Z");
+  const soon = sentAt + 5 * 60_000;
+  assert.equal(bookingCheck([booking(20449)], 20449, sentAt, soon), "applied");
+  assert.equal(bookingCheck([], 20449, sentAt, soon), "unchanged");
+  assert.equal(bookingCheck([booking(111)], 20449, sentAt, soon), "unchanged");
+  assert.equal(bookingCheck([booking(null)], 20449, sentAt, soon), "unknown");
+  assert.equal(bookingCheck(null, 20449, sentAt, soon), "unknown");
   const bike = source("components/bike-actions.tsx");
-  assert.match(bike, /bookingCheck\(await accountJson\("\/api\/bookings", z\.array\(bookingSchema\), "", sender\), bikeNumber\)/);
-  assert.match(bike, /unlockCheck\(await accountJson\("\/api\/trips\/current", tripCheckSchema, "", sender\), bikeNumber, Number\(held\.meta\.sentAt \?\? held\.at\)\)/);
+  assert.match(bike, /bookingCheck\(await accountJson\("\/api\/bookings", z\.array\(bookingSchema\), "", sender\), bikeNumber, sentAt\)/);
+  assert.match(bike, /unlockCheck\(await accountJson\("\/api\/trips\/current", tripCheckSchema, "", sender\), bikeNumber, sentAt\)/);
+  assert.match(bike, /const sentAt = Number\(held\.meta\.sentAt \?\? held\.at\);/);
+});
+
+test("a booking checked after its 15 minutes is never said to be unrecorded: its points may be gone", async () => {
+  const sentAt = Date.parse("2026-10-29T12:00:00Z");
+  let clock = sentAt;
+  const storage = memoryStore();
+  const tab = createOperations(() => storage, () => clock, () => sharedLocks());
+  await runOnce(tab, "book:20449", async () => noAnswer("Le serveur ne répond pas."), { keep: true, meta: { bikeNumber: 20449, sentAt } });
+  clock += 16 * 60_000;
+  const settled = await settleHeld(tab, "book:20449", async (held) => bookingCheck([], 20449, Number(held.meta.sentAt), clock), () => clock);
+  assert.deepEqual(settled, { kind: "refused", outcome: { ...noAnswer("Le serveur ne répond pas."), message: BOOKING_LAPSED } });
+  assert.equal(BOOKING_LAPSED, "Ce vélo n’est plus réservé, mais 10 points ont peut-\u2060être été débités. Vous pouvez réessayer.");
+  assert.equal(tab.get("book:20449"), null, "nothing holds the bike any more");
+  assert.equal(refusesBike({ ...noAnswer(""), message: BOOKING_LAPSED }), false);
+});
+
+test("once the check has settled, the bike sheet offers to try again instead of checking for ever", () => {
+  const bike = source("components/bike-actions.tsx");
+  assert.match(bike, /uncertain=\{held\?\.operation\.status === "uncertain"\}/);
+  assert.match(bike, /if \(failure && uncertain\) return \(/);
+  assert.doesNotMatch(bike, /if \(failure && isUncertain\(failure\)\) return \(/);
 });
 
 type Reply = { status: number; text?: string; headers?: Record<string, string> };

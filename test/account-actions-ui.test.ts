@@ -76,7 +76,7 @@ test("after a failure whose outcome is uncertain, the dialog says so and offers 
     assert.match(source(`components/${file}.tsx`), new RegExp(`\\{failure && isUncertain\\(failure\\) \\? <><Button variant="ghost" onClick=\\{\\w+\\}>Fermer<\\/Button><Button variant="secondary" onClick=\\{\\w+\\}>${again}<\\/Button><\\/> : <>[\\s\\S]*?>Confirmer<\\/Button><\\/>\\}`), file);
   }
   const bike = source("components/bike-actions.tsx");
-  const states = /if \(failure && isUncertain\(failure\)\) return \(([\s\S]*?)\n  \);\n  if \(failure\) \{([\s\S]*?)\n  \}\n  return \(([\s\S]*?)\n  \);/.exec(bike);
+  const states = /if \(failure && uncertain\) return \(([\s\S]*?)\n  \);\n  if \(failure\) \{([\s\S]*?)\n  \}\n  return \(([\s\S]*?)\n  \);/.exec(bike);
   assert.ok(states, "uncertain, refused and first question are three separate screens");
   assert.match(states[1], /onClick=\{onClose\}>Fermer<\/Button><Button pending=\{checking\} onClick=\{onVerify\}>Vérifier</);
   assert.doesNotMatch(states[1], /onConfirm|Confirmer|Réessayer/, "an unknown result never offers to send again");

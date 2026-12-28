@@ -1,4 +1,4 @@
-import type { Outcome } from "./models.ts";
+import { BOOKING_POINTS, type Outcome } from "./models.ts";
 
 export const UNCERTAIN = "Le résultat est incertain : vérifiez avant de réessayer.";
 
@@ -44,7 +44,9 @@ export function routeFailure(status: number, body: unknown, message: string): Ou
 }
 
 export const NOT_APPLIED = "Vélo’v n’a rien enregistré. Vous pouvez réessayer.";
+export const BOOKING_LAPSED = `Ce vélo n’est plus réservé, mais ${BOOKING_POINTS} points ont peut-\u2060être été débités. Vous pouvez réessayer.`;
 export const SESSION_REFUSED = "Votre session n’est plus valide. Reconnectez-vous.";
+const notAboutTheBike = new Set<string | null>([NOT_APPLIED, BOOKING_LAPSED, SESSION_REFUSED]);
 const accountRefusals = new Set([
   "local.unavailable", "local.no.subscription", "local.account.changed", "bookings.exception.not.authorized",
   "trips.exception.invalid.customer.maxBikesRented", "trips.exception.invalid.customer.credit", "kiwi.exception.customer.rent.time.limit",
@@ -52,11 +54,11 @@ const accountRefusals = new Set([
 ]);
 
 export function refusesBike({ code, message }: Outcome) {
-  return message !== NOT_APPLIED && message !== SESSION_REFUSED && !accountRefusals.has(code ?? "");
+  return !notAboutTheBike.has(message) && !accountRefusals.has(code ?? "");
 }
 
 export const UNVERIFIED = "Le résultat est incertain et n’a pas pu être vérifié. Vérifiez de nouveau avant de réessayer.";
-export type Check = "applied" | "unchanged" | "unknown";
+export type Check = "applied" | "unchanged" | "lapsed" | "unknown";
 export const HISTORY_LAG = 2 * 60_000;
 export type Settled = { kind: "done" } | { kind: "refused" | "uncertain"; outcome: Outcome };
 
@@ -65,6 +67,7 @@ export async function settle(outcome: Outcome, check: () => Promise<Check>, at: 
   if (!isUncertain(outcome)) return { kind: "refused", outcome };
   const state = await check().catch((): Check => "unknown");
   if (state === "applied") return { kind: "done" };
+  if (state === "lapsed") return { kind: "refused", outcome: { ...outcome, message: BOOKING_LAPSED } };
   if (state === "unchanged" && now() - at >= HISTORY_LAG) return { kind: "refused", outcome: { ...outcome, message: NOT_APPLIED } };
   return { kind: "uncertain", outcome };
 }

@@ -88,8 +88,9 @@ export async function rideAfter(ongoing: Trip[] | null, bikeNumber: number, sent
   return trips ? ride(trips) : listed;
 }
 
-export function bookingCheck(bookings: Booking[] | null, bikeNumber: number): Check {
+export function bookingCheck(bookings: Booking[] | null, bikeNumber: number, sentAt: number, now = Date.now()): Check {
   if (bookings === null) return "unknown";
   if (bookings.some((booking) => booking.bikeNumber === bikeNumber)) return "applied";
-  return bookings.some((booking) => booking.bikeNumber === null) ? "unknown" : "unchanged";
+  if (bookings.some((booking) => booking.bikeNumber === null)) return "unknown";
+  return now - sentAt >= BOOKING_MINUTES * 60_000 ? "lapsed" : "unchanged";
 }

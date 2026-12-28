@@ -85,10 +85,10 @@ function useKnownDistance(place: Place) {
   return distance;
 }
 
-function Confirm({ action, place, failure, onCancel, onClose, onConfirm, onVerify, onOther, sending, checking, children }: { action: Action; place: Place; failure: Outcome | null; onCancel: () => void; onClose: () => void; onConfirm: () => void; onVerify: () => void; onOther?: () => void; sending: boolean; checking: boolean; children: ReactNode }) {
+function Confirm({ action, place, failure, uncertain, onCancel, onClose, onConfirm, onVerify, onOther, sending, checking, children }: { action: Action; place: Place; failure: Outcome | null; uncertain: boolean; onCancel: () => void; onClose: () => void; onConfirm: () => void; onVerify: () => void; onOther?: () => void; sending: boolean; checking: boolean; children: ReactNode }) {
   const distance = useKnownDistance(place);
   const far = distance != null && distance > RELEASE_DISTANCE;
-  if (failure && isUncertain(failure)) return (
+  if (failure && uncertain) return (
     <>
       <p className="bike-action-question">{action === "book" ? "Vérifiez votre réservation" : "Vérifiez le déverrouillage"}</p>
       <p className="bike-action-note bike-action-warning" role="alert">{failure.message ?? "Vélo’v n’a pas répondu."}{action === "unlock" ? ` Regardez si le vélo est libéré à la borne ${place.standNumber} avant de recommencer.` : null}</p>
@@ -202,8 +202,9 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
     setNotice(null);
     const settled = await settleHeld(operations, key, async (held) => {
       const bikeNumber = Number(held.meta.bikeNumber ?? place.bikeNumber);
-      if (action === "book") return bookingCheck(await accountJson("/api/bookings", z.array(bookingSchema), "", sender), bikeNumber);
-      const found = unlockCheck(await accountJson("/api/trips/current", tripCheckSchema, "", sender), bikeNumber, Number(held.meta.sentAt ?? held.at));
+      const sentAt = Number(held.meta.sentAt ?? held.at);
+      if (action === "book") return bookingCheck(await accountJson("/api/bookings", z.array(bookingSchema), "", sender), bikeNumber, sentAt);
+      const found = unlockCheck(await accountJson("/api/trips/current", tripCheckSchema, "", sender), bikeNumber, sentAt);
       tripId = found.tripId;
       return found.check;
     });
@@ -228,7 +229,7 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
           </div>
         </>
       ) : (
-        <Confirm action={step.action} place={place} failure={failure} sending={step.kind === "sending"} checking={checking} onVerify={() => void verify(step.action)} onOther={onOther} onCancel={() => { setFailure(null); setNotice(null); setStep({ kind: "start" }); }} onClose={onDone} onConfirm={() => void send(step.action)}>
+        <Confirm action={step.action} place={place} failure={failure} uncertain={held?.operation.status === "uncertain"} sending={step.kind === "sending"} checking={checking} onVerify={() => void verify(step.action)} onOther={onOther} onCancel={() => { setFailure(null); setNotice(null); setStep({ kind: "start" }); }} onClose={onDone} onConfirm={() => void send(step.action)}>
           {notice ? <p className="form-error" role="alert">{notice}</p> : null}
         </Confirm>
       )}

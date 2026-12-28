@@ -88,7 +88,7 @@ test("F2: an unreadable booking row or root is never an empty list", () => {
   assert.deepEqual(bookingRows(null), []);
   assert.deepEqual(bookingRows([]), []);
   assert.equal(bookingRows([{ id: "b1", stationNumber: 1001, bikeId: "x" }])[0].id, "b1");
-  assert.equal(bookingCheck(null, 42), "unknown");
+  assert.equal(bookingCheck(null, 42, 0), "unknown");
   assert.match(source("lib/velov.ts"), /const bookings = bookingRows\(await read\(`\/accounts\/\$\{accountId\}\/bookings`, z\.unknown\(\), session, "\*\/\*"\)\);/);
 });
 
