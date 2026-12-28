@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, createContext, useContext, useEffect, useState } from "react";
+import { type ReactNode, createContext, useContext, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { BicycleIcon, ClockIcon, type Icon, LetterCirclePIcon, LockOpenIcon, TimerIcon, WarningIcon, XIcon } from "./icons";
 import { BOOKING_MINUTES, BOOKING_POINTS, RELEASE_DISTANCE, RELEASE_SECONDS, type Booking, type Outcome, type Trip, bookingSchema, formatCountSans, formatDate } from "@/lib/models";
@@ -176,6 +176,9 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
   }, [pollId, pollAt]);
   const step: Step = held ? { kind: held.operation.status === "sending" ? "sending" : "confirm", action: held.action } : chosen;
   const failure = held ? held.operation.outcome : refused;
+  const uncertainId = held?.operation.status === "uncertain" ? held.operation.id : null;
+  const settledAt = useRef(0);
+  useEffect(() => uncertainId ? () => { settledAt.current = Date.now(); } : undefined, [uncertainId]);
   const second = useSecondRide({ digest, wanted: wantsUnlock && held?.operation.status !== "uncertain" && (account?.riding === true || maxed), onSpent: () => account?.spent(), recheck: async () => account?.recheck() });
   const { pass } = second;
   const stopped = !held && !failure && !second.working && (second.failed || second.unsure !== null || pass !== null && !canConfirm(pass));
@@ -195,6 +198,7 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
   }
 
   async function send(action: Action) {
+    if (Date.now() - settledAt.current < SETTLED_PAUSE) return;
     setFailure(null);
     setNotice(null);
     const key = keyOf(action);
@@ -310,6 +314,7 @@ export function UnlockModal({ booking, onClose, onOther }: { booking: Booking; o
 }
 
 const RING = 2 * Math.PI * 54;
+const SETTLED_PAUSE = 800;
 
 export function ReleaseSheet({ release: { place, until }, riding, onClose }: { release: Release; riding: boolean; onClose: () => void }) {
   const left = useSecondsLeft(until) ?? 0;

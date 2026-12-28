@@ -92,6 +92,12 @@ test("after a refusal the screen says what the next try would use, and a pass th
   assert.match(actions, /setFailure\(prepared\.failure\); void second\.load\(\);/, "the price and the invitations are read again");
 });
 
+test("a click on « Vérifier » that lands as the check settles never sends a new unlock", () => {
+  const actions = readFileSync("components/bike-actions.tsx", "utf8");
+  assert.match(actions, /useEffect\(\(\) => uncertainId \? \(\) => \{ settledAt\.current = Date\.now\(\); \} : undefined, \[uncertainId\]\);/);
+  assert.match(actions, /async function send\(action: Action\) \{\n\s+if \(Date\.now\(\) - settledAt\.current < SETTLED_PAUSE\) return;/);
+});
+
 test("a session renewed while the invitation is read or used leaves a way to try again", () => {
   const ride = readFileSync("components/second-ride.ts", "utf8");
   assert.match(ride, /if \(live\(\) && error instanceof ApiError && error\.status === 401\) await recheck\(\);\n\s+if \(!live\(\)\) return;\n\s+setStatus\(null\);\n\s+setFailed\(true\);/);
