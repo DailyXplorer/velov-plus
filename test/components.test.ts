@@ -100,3 +100,21 @@ test("a press that starts in a field and ends outside keeps the dialog; a press 
   await fire(dialog, "click");
   assert.equal(asked, 1);
 });
+
+function period(count: number, unit: "day" | "month"): PeriodStats {
+  const buckets = Array.from({ length: count }, (_, index) => ({ key: unit === "day" ? `2026-12-${String(index + 1).padStart(2, "0")}` : `2026-${String(index + 1).padStart(2, "0")}`, minutes: 10 + index, trips: 1 }));
+  return { trips: count, minutes: 300, distance: { metres: 9_000, known: count }, co2Grams: 100, spentCents: 0, savedCents: 0, pointsEarned: 0, series: { unit, buckets }, heatmap: Array.from({ length: 7 }, () => Array<number>(24).fill(1)), bikeTypes: { electrical: 1, mechanical: 1, unknown: 0 }, records: { longestMinutes: 10, busiestDayTrips: 1, streakDays: 1, bike: null }, stations: [] };
+}
+
+test("changing the period while a bar shows its details never breaks the page", async () => {
+  const stats: Stats = { periods: { "30d": period(30, "day"), "12m": period(12, "month"), all: period(12, "month") }, balance: 0, complete: true };
+  shown = await render(h(StatsView, { stats }));
+  const byKeyboard = async (element: Element) => { await act(() => { element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })); }); await settle(); };
+  const choose = async (label: string) => { await byKeyboard(document.querySelector(".select-trigger")!); await byKeyboard([...document.querySelectorAll("[role=option]")].find((item) => item.textContent === label)!); };
+  await choose("30 derniers jours");
+  await act(() => { document.querySelector(".chart")!.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: 630, clientY: 100 })); });
+  assert.match(document.querySelector(".chart-tip")!.textContent!, /décembre/);
+  await choose("12 derniers mois");
+  assert.match(pageText(), /Temps à vélo par mois/);
+  assert.equal(document.querySelector(".chart-tip"), null);
+});

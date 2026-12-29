@@ -199,15 +199,16 @@ function placeTip(tip: HTMLElement, chart: HTMLElement, x: number, bottom: numbe
   tip.style.top = `${bottom - size.height}px`;
 }
 
-function Chart({ label, height, plotTop = 0, table, hit, tip, children }: {
-  label: string; height: number | ((width: number) => number); plotTop?: number; table: ReactNode;
+function Chart({ label, size, height, plotTop = 0, table, hit, tip, children }: {
+  label: string; size: number; height: number | ((width: number) => number); plotTop?: number; table: ReactNode;
   hit: (x: number, y: number, width: number) => number | null;
   tip: (index: number, width: number) => Tip;
   children: (width: number, active: number | null) => ReactNode;
 }) {
   const [ref, width] = useWidth();
   const tipRef = useRef<HTMLDivElement>(null);
-  const [active, setActive] = useState<number | null>(null);
+  const [pointed, setActive] = useState<number | null>(null);
+  const active = pointed !== null && pointed < size ? pointed : null;
   const under = useRef<number | null>(null);
   useEffect(() => {
     if (active == null) return;
@@ -266,7 +267,7 @@ function BarChart({ bars, label, caption, unit, tickUnit, height = BAR_HEIGHT }:
   const band = (width: number) => inner(width) / bars.length;
   const chartHeight = height - BASE - PLOT_TOP;
   return (
-    <Chart label={label} height={height} plotTop={PLOT_TOP}
+    <Chart label={label} size={bars.length} height={height} plotTop={PLOT_TOP}
       hit={(x, _y, width) => { const index = Math.floor((x - axis) / band(width)); return index >= 0 && index < bars.length ? index : null; }}
       tip={(index, width) => ({ x: axis + band(width) * (index + .5), y: PLOT_TOP + chartHeight * (1 - bars[index].value / top), content: bars[index].tip })}
       table={<><caption>{caption}</caption><thead><tr><th scope="col">Période</th><th scope="col">{unit}</th></tr></thead><tbody>{bars.map((bar) => <tr key={bar.label}><th scope="row">{bar.label}</th><td>{bar.value}</td></tr>)}</tbody></>}>
@@ -322,7 +323,7 @@ function Heatmap({ data }: { data: PeriodStats }) {
   const gap = HEAT_GAP;
   const busiest = rows.flatMap((row, day) => row.map((count, hour) => ({ day, hour, count }))).sort((one, other) => other.count - one.count)[0];
   return (
-    <Chart label={`Départs selon le jour et l’heure, le plus souvent le ${WEEKDAYS[busiest.day].toLowerCase()} entre ${busiest.hour} h et ${busiest.hour + 1} h`} height={heatmapHeight} plotTop={HEAT_TOP}
+    <Chart label={`Départs selon le jour et l’heure, le plus souvent le ${WEEKDAYS[busiest.day].toLowerCase()} entre ${busiest.hour} h et ${busiest.hour + 1} h`} size={7 * 24} height={heatmapHeight} plotTop={HEAT_TOP}
         hit={(x, y, width) => {
           const column = Math.floor((x - left) / ((width - left) / 24));
           const row = Math.floor(y / cellHeight(width));
@@ -380,7 +381,7 @@ function BikeTypes({ data }: { data: PeriodStats }) {
   const share = (count: number) => `${Math.round(count / total * 100)}${" "}%`;
   return (
     <div className="donut">
-      <div className="donut-chart" style={{ width: size }}><Chart label={`Trajets ${parts.map((part) => `${part.spoken} à ${share(part.count)}`).join(", ")}`} height={size}
+      <div className="donut-chart" style={{ width: size }}><Chart label={`Trajets ${parts.map((part) => `${part.spoken} à ${share(part.count)}`).join(", ")}`} size={parts.length} height={size}
         hit={(x, y) => {
           const [dx, dy] = [x - size / 2, y - size / 2];
           const distance = Math.hypot(dx, dy);
