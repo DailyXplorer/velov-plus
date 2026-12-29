@@ -9,6 +9,6 @@ export async function postContactMail({ body, ...auth }: Auth & { body: ContactB
   form.set(MAIL_FIELDS.message, contactMessage(body));
   const { outcome } = await accountCall(`${BASE}/accounts/${encodeURIComponent(auth.accountId)}/mail`, {
     method: "POST", headers: { Accept: MAIL_ACCEPT }, body: form
-  }, auth, send, { failed: "Vélo’v n’a pas confirmé l’envoi du message.", maybe: MAYBE_SENT.contact, proves: UNDOCUMENTED });
+  }, auth, send, { failed: "Vélo’v n’a pas confirmé l’envoi du message.", maybe: MAYBE_SENT.contact, proves: UNDOCUMENTED, unconfirmed: "Vélo’v n’a pas confirmé l’envoi. Votre message a peut-\u2060être déjà été envoyé." });
   return outcome;
 }

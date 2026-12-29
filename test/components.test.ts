@@ -232,6 +232,32 @@ test("an invitation that was not needed stays saved", async () => {
   assert.deepEqual(kept(), ["SPARE"]);
 });
 
+test("a second message typed after an unconfirmed one is never erased", async () => {
+  answers["POST /api/account/contact"] = () => Response.json(outcome({ ok: false, code: "local.unconfirmed", message: "Vélo’v n’a pas confirmé l’envoi." }));
+  const trip = { id: "t-1", token: "TOKEN", startedAt: "2026-12-28T10:00:00Z", startStation: "Bellecour" } as Trip;
+  shown = await render(h(ContactSupport, { trips: [trip], account: ACCOUNT }));
+  await settle(20);
+  const field = () => document.querySelector("textarea")!;
+  await press("Écrire au service client");
+  await type(field(), "Premier message\n");
+  await press("Envoyer");
+  await press("Confirmer", 20);
+  assert.match(pageText(), /n’a pas confirmé l’envoi/);
+  await press("Écrire un nouveau message", 20);
+  assert.equal(field().value, "", "the message already sent is cleared");
+  await type(field(), "Premier message");
+  await press("Envoyer");
+  await press("Confirmer", 20);
+  await press("Fermer");
+  await act(() => writeAboutTrip("t-1"));
+  await type(field(), "Second message");
+  await press("Envoyer");
+  await press("Écrire un nouveau message", 20);
+  assert.equal(field().value, "Second message");
+  assert.match(document.querySelectorAll(".contact-form .select-value")[1].querySelector("span:not([aria-hidden])")!.textContent!, /Bellecour/);
+  assert.equal(sentTo("/api/account/contact").length, 2);
+});
+
 function open() {
   answers["GET /api/stations"] ??= () => Response.json({ updatedAt: new Date().toISOString(), stations: [station] });
   answers["GET /api/bookings"] ??= () => Response.json([]);

@@ -176,7 +176,7 @@ test("F4: contact and extra time keep their state per account outside the dialog
   const contact = source("components/contact-support.tsx");
   assert.match(contact, /runOnce\(operations, operationKey, [\s\S]*?\{ keep: true \}\)/);
   assert.match(contact, /onClick=\{\(\) => operation \? setStatus\(true\) : setOpen\(true\)\}/);
-  assert.match(contact, /async function writeAgain\(\) \{[\s\S]*?await operations\.clear\(operationKey, operation\.id\);\n\s+setMessage\(""\);/);
+  assert.match(contact, /async function writeAgain\(\) \{[\s\S]*?await operations\.clear\(operationKey, operation\.id\);\n\s+if \(typed === sent\.current\) \{ setMessage\(""\);/);
   const via = source("components/via-action.tsx");
   assert.match(via, /const operationKey = digest \? `via:\$\{digest\}:\$\{tripId\}` : null;/);
   assert.match(via, /\{ keep: true, meta: \{ number: station\.number, name: station\.name \} \}/);

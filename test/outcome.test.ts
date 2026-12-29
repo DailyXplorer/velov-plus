@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
-import { postBooking, postRelease, postVia, refusal } from "../lib/cyclocity.ts";
+import { patchAutoRenewal, postBooking, postRelease, postVia, refusal } from "../lib/cyclocity.ts";
 import { postContactMail } from "../lib/contact-mail.ts";
 import { postPromoCode } from "../lib/promo.ts";
 import { HISTORY_LAG, PROFILE_DIFFERS, isUncertain, networkFailure, noAnswer, routeFailure, settle, technicalLine } from "../lib/outcome.ts";
@@ -24,6 +24,7 @@ const book = async (reply: Reply) => (await postBooking({ ...auth, body: { stati
 const promo = (reply: Reply) => postPromoCode(auth, answering(reply));
 const via = (reply: Reply) => postVia({ ...auth, subscriptionId: "sub-1", stationId: 1234 }, answering(reply));
 const mail = (reply: Reply) => postContactMail({ ...auth, body: { complaintType: "TRIP", message: "Bonjour" } }, answering(reply));
+const renew = (reply: Reply) => patchAutoRenewal({ ...auth, subscriptionId: "sub-1", autoRenewal: true }, answering(reply));
 const gateway = (status: number) => ({ status, text: `<html><body>${status} Bad Gateway</body></html>` });
 const timeout = new DOMException("The operation was aborted due to timeout", "TimeoutError");
 
@@ -81,6 +82,8 @@ test("an uncertain message states only its cause, with a joined « peut-être »
   assert.equal(await book(gateway(502)).then((outcome) => outcome.message), "Vélo’v ne répond pas. Le vélo est peut-⁠être réservé.");
   assert.equal((await via(gateway(502))).message, "Vélo’v ne répond pas. Les 15 minutes ont peut-⁠être été ajoutées.");
   assert.equal((await mail(timeout)).message, "Vélo’v ne répond pas. Votre message a peut-⁠être déjà été envoyé.");
+  assert.equal((await mail({ status: 200, body: {} })).message, "Vélo’v n’a pas confirmé l’envoi. Votre message a peut-\u2060être déjà été envoyé.", "an answer that proves nothing is not a silence");
+  assert.equal((await renew({ status: 200, body: {} })).message, "Vélo’v n’a pas confirmé la modification. Elle a peut-\u2060être été prise en compte.");
   const replies: Reply[] = [gateway(500), gateway(502), timeout, { status: 403, text: "<html>Forbidden</html>" }, { status: 200, body: {} }, { status: 200, body: { transactionState: "SOMETHING_NEW" } }];
   for (const reply of replies) {
     for (const call of [release, book, promo, via, mail]) {

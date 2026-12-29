@@ -39,6 +39,7 @@ export function ContactSupport({ trips, account }: { trips: Trip[] | null; accou
   const [error, setError] = useState<string | null>(null);
   const [refusal, setFailure] = useState<Outcome | null>(null);
   const form = useRef<HTMLDivElement>(null);
+  const sent = useRef<string | null>(null);
   useEffect(() => {
     const take = () => {
       if (!requestedTrip) return;
@@ -55,6 +56,7 @@ export function ContactSupport({ trips, account }: { trips: Trip[] | null; accou
   const recent = contactTrips(trips, asked);
   const trip = recent.find((item) => item.id === tripId);
   const body = { complaintType: subject, message, ...(trip?.token ? { tripToken: trip.token } : {}) };
+  const typed = JSON.stringify([subject, message, tripId]);
   const failure = operation?.outcome ?? refusal;
   const sending = operation?.status === "sending";
 
@@ -70,6 +72,7 @@ export function ContactSupport({ trips, account }: { trips: Trip[] | null; accou
   async function send() {
     if (!draft || !operationKey || !digest) return;
     setFailure(null); setError(null);
+    sent.current = typed;
     const stamp = sessionGate.stamp();
     const outcome = await runOnce(operations, operationKey, async () => {
       const startedAt = Date.now();
@@ -97,7 +100,8 @@ export function ContactSupport({ trips, account }: { trips: Trip[] | null; accou
   async function writeAgain() {
     if (!operationKey || !operation) return;
     await operations.clear(operationKey, operation.id);
-    setMessage(""); setTripId("none"); setDraft(null); setStatus(false); setFailure(null); setOpen(true);
+    if (typed === sent.current) { setMessage(""); setTripId("none"); }
+    setDraft(null); setStatus(false); setFailure(null); setOpen(true);
   }
 
   return <>
