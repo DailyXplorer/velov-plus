@@ -154,7 +154,8 @@ test("French phone numbers are written in the international form the API expects
   assert.equal(normalizePhone("0041 79 123 45 67", "CH"), "+41791234567");
   assert.equal(normalizePhone("+33 6 12 34 56 78", "BE"), "+33612345678");
   assert.equal(normalizePhone("0612345678", "BE"), "0612345678");
-  for (const written of ["+33 (0)6 12 34 56 78", "+33(0)612345678", "0033 (0)6.12.34.56.78", "(0)6 12 34 56 78"]) assert.equal(normalizePhone(written, "FR"), "+33612345678", written);
+  assert.equal(normalizePhone("+39 06 1234 5678", "IT"), "+390612345678", "a zero that belongs to the number stays");
+  for (const written of ["+33 (0)6 12 34 56 78", "+33(0)612345678", "0033 (0)6.12.34.56.78", "(0)6 12 34 56 78", "+33 06 12 34 56 78", "0033 06 12 34 56 78"]) assert.equal(normalizePhone(written, "FR"), "+33612345678", written);
 });
 
 test("receipt ids travel in a URL path, so only word characters and hyphens are accepted", () => {
