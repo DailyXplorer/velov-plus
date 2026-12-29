@@ -2,7 +2,7 @@ import { z } from "zod";
 import { type Outcome, type RateBody, type Trip, canRate, outcomeSchema, tripSchema } from "./models.ts";
 import { HISTORY_LAG, networkFailure, routeFailure } from "./outcome.ts";
 import { riddenSince } from "./bike-action.ts";
-import { ACCOUNT_HEADER } from "./operations.ts";
+import { ACCOUNT_HEADER, onceHeader } from "./operations.ts";
 
 export type Stars = 1 | 2 | 3 | 4 | 5;
 export type Vote = Omit<RateBody, "bikeNumber">;
@@ -20,7 +20,7 @@ export async function sendStars(tripId: string, bikeNumber: number, stars: Stars
   let response: Response;
   const startedAt = Date.now();
   try {
-    response = await send(`/api/trips/${encodeURIComponent(tripId)}/rate`, { method: "POST", headers: { "Content-Type": "application/json", [ACCOUNT_HEADER]: account }, body: JSON.stringify({ bikeNumber, ...starVote(stars) }), signal: AbortSignal.timeout(35_000) });
+    response = await send(`/api/trips/${encodeURIComponent(tripId)}/rate`, { method: "POST", headers: { "Content-Type": "application/json", [ACCOUNT_HEADER]: account, ...onceHeader() }, body: JSON.stringify({ bikeNumber, ...starVote(stars) }), signal: AbortSignal.timeout(35_000) });
   } catch (error) {
     return networkFailure(notSent, error, startedAt);
   }

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { autoRenewalResultSchema, type AutoRenewalResult } from "@/lib/renewal-models";
 import type { Outcome } from "@/lib/models";
 import { UNCERTAIN, UNVERIFIED, isUncertain, networkFailure } from "@/lib/outcome";
-import { ACCOUNT_HEADER, blockedMessage, runOnce, settleHeld } from "@/lib/operations";
+import { ACCOUNT_HEADER, blockedMessage, runOnce, settleHeld, onceHeader } from "@/lib/operations";
 import { sessionGate } from "@/lib/session-gate";
 import { renewalCheck } from "@/lib/checks";
 import { readDashboard } from "./get-json";
@@ -43,7 +43,7 @@ export function AutoRenewal({ subscriptionId, account, value, allowed, onSaved }
     const outcome = await runOnce(operations, operationKey, async (): Promise<AutoRenewalResult> => {
       const startedAt = Date.now();
       try {
-        const response = await fetch("/api/account/auto-renewal", { method: "PATCH", headers: { "Content-Type": "application/json", [ACCOUNT_HEADER]: digest }, body: JSON.stringify({ subscriptionId, autoRenewal: next }), signal: AbortSignal.timeout(40_000) });
+        const response = await fetch("/api/account/auto-renewal", { method: "PATCH", headers: { "Content-Type": "application/json", [ACCOUNT_HEADER]: digest, ...onceHeader() }, body: JSON.stringify({ subscriptionId, autoRenewal: next }), signal: AbortSignal.timeout(40_000) });
         const data: unknown = await response.json().catch(() => null);
         const parsed = autoRenewalResultSchema.safeParse(data);
         const error = errorSchema.safeParse(data);

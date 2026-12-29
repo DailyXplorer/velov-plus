@@ -3,11 +3,12 @@ import { readJsonBody, requireSameOrigin } from "@/lib/auth-protocol";
 import { profileBodySchema } from "@/lib/models";
 import { updateProfile } from "@/lib/velov";
 import { ACCOUNT_CHANGED, beforeSend, errorResponse, getSession, jsonResponse, sameAccount, type Session } from "@/lib/session";
+import { once } from "@/lib/once";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
-export async function PATCH(request: NextRequest) {
+export const PATCH = once(async (request: NextRequest) => {
   let session: Session | null = null;
   try {
     requireSameOrigin(request);
@@ -18,4 +19,4 @@ export async function PATCH(request: NextRequest) {
     if (!await sameAccount(request, session)) return jsonResponse({ error: ACCOUNT_CHANGED, code: "local.account.changed" }, session, 409);
     return jsonResponse(await updateProfile(session, body.data), session);
   } catch (error) { return errorResponse(error, session); }
-}
+});

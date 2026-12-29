@@ -7,7 +7,7 @@ import { fullStations } from "@/lib/via-models";
 import { UNCERTAIN, isUncertain, networkFailure, routeFailure } from "@/lib/outcome";
 import { findPosition, formatDistance, haversine, reportLocationFailure, type Point } from "@/lib/geo";
 import { toaster } from "@/lib/toast";
-import { ACCOUNT_HEADER, blockedMessage, runOnce } from "@/lib/operations";
+import { ACCOUNT_HEADER, blockedMessage, runOnce, onceHeader } from "@/lib/operations";
 import { sessionGate } from "@/lib/session-gate";
 import { operations, useAccountKey, useOperation, useSending } from "./operations";
 import { Button, Modal, SelectField } from "./ui";
@@ -48,7 +48,7 @@ export function ViaAction({ stations, account, tripId }: { stations: Station[]; 
     const outcome = await runOnce(operations, operationKey, async () => {
       const startedAt = Date.now();
       try {
-        const response = await fetch("/api/account/via", { method: "POST", headers: { "Content-Type": "application/json", [ACCOUNT_HEADER]: digest }, body: JSON.stringify({ stationNumber: station.number, tripId }), signal: AbortSignal.timeout(40_000) });
+        const response = await fetch("/api/account/via", { method: "POST", headers: { "Content-Type": "application/json", [ACCOUNT_HEADER]: digest, ...onceHeader() }, body: JSON.stringify({ stationNumber: station.number, tripId }), signal: AbortSignal.timeout(40_000) });
         const body: unknown = await response.json().catch(() => null);
         const parsed = outcomeSchema.safeParse(body);
         return parsed.success ? parsed.data : routeFailure(response.status, body, "La réponse de Vélo’v n’a pas pu être lue. Les 15 minutes ont peut-\u2060être été ajoutées.");

@@ -3,6 +3,7 @@ import { readJsonBody, requireSameOrigin } from "@/lib/auth-protocol";
 import { invitationBodySchema } from "@/lib/second-ride";
 import { getInvitation, spendInvitation } from "@/lib/velov";
 import { ACCOUNT_CHANGED, beforeSend, errorResponse, getSession, jsonResponse, readsOtherAccount, sameAccount, type Session } from "@/lib/session";
+import { once } from "@/lib/once";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,7 +17,7 @@ export async function GET(request: NextRequest) {
     return jsonResponse(await getInvitation(session), session);
   } catch (error) { return errorResponse(error, session); }
 }
-export async function POST(request: NextRequest) {
+export const POST = once(async (request: NextRequest) => {
   let session: Session | null = null;
   try {
     requireSameOrigin(request);
@@ -27,4 +28,4 @@ export async function POST(request: NextRequest) {
     if (!await sameAccount(request, session)) return jsonResponse({ error: ACCOUNT_CHANGED, code: "local.account.changed" }, session, 409);
     return jsonResponse(await spendInvitation(session, body.data.code), session);
   } catch (error) { return errorResponse(error, session); }
-}
+});

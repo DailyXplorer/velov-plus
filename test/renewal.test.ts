@@ -34,5 +34,5 @@ test("a write stopped before it leaves hands over the renewed tokens too", async
   assert.equal(response.status, 424);
   assert.deepEqual(await response.json(), { error: "Vélo’v ne répond pas. Rien n’a été envoyé.", code: "local.unavailable" });
   assert.equal(writes.length, 1, "only the renewal left");
-  assert.equal(response.cookies.get("vv_refresh")?.value, "fourth");
+  assert.ok(response.headers.getSetCookie().some((cookie) => cookie.startsWith("vv_refresh=fourth;")));
 });

@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { requireSameOrigin } from "@/lib/auth-protocol";
 import { setFavorite } from "@/lib/velov";
 import { ACCOUNT_CHANGED, beforeSend, errorResponse, getSession, jsonResponse, sameAccount, type Session } from "@/lib/session";
+import { once } from "@/lib/once";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,5 +22,5 @@ async function bookmark(request: NextRequest, { params }: Context, on: boolean) 
   } catch (error) { return errorResponse(error, session); }
 }
 
-export function POST(request: NextRequest, context: Context) { return bookmark(request, context, true); }
-export function DELETE(request: NextRequest, context: Context) { return bookmark(request, context, false); }
+export const POST = once((request: NextRequest, context: Context) => bookmark(request, context, true));
+export const DELETE = once((request: NextRequest, context: Context) => bookmark(request, context, false));

@@ -8,7 +8,7 @@ import { type Draft, changesOf, countries, countryName, draftOf, dropSent, rebas
 import { type Check, UNCERTAIN, UNVERIFIED, isUncertain, networkFailure, technicalLine } from "@/lib/outcome";
 import { journal } from "@/lib/journal";
 import { favoriteSaved, favoriteUnsure, toaster } from "@/lib/toast";
-import { ACCOUNT_HEADER, type Operation, accountDigest, blockedMessage, runOnce, settleHeld } from "@/lib/operations";
+import { ACCOUNT_HEADER, type Operation, accountDigest, blockedMessage, runOnce, settleHeld, onceHeader } from "@/lib/operations";
 import { sessionGate } from "@/lib/session-gate";
 import { autoSpendCheck, favoriteCheck, profileMeta, sameProfileChange, storedProfileCheck } from "@/lib/checks";
 import { readDashboard } from "./get-json";
@@ -24,7 +24,7 @@ async function sendWrite(url: string, method: "POST" | "PATCH" | "DELETE", accou
   let response: Response;
   const startedAt = Date.now();
   try {
-    response = await fetch(url, { method, headers: { ...(account ? { [ACCOUNT_HEADER]: account } : {}), ...(body === undefined ? {} : { "Content-Type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(40_000) });
+    response = await fetch(url, { method, headers: { ...onceHeader(), ...(account ? { [ACCOUNT_HEADER]: account } : {}), ...(body === undefined ? {} : { "Content-Type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(40_000) });
   } catch (error) {
     return { outcome: networkFailure("Le serveur ne répond pas. La modification a peut-\u2060être été prise en compte.", error, startedAt), data: null };
   }

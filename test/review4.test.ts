@@ -118,14 +118,14 @@ const writeRoutes = ["trips/[id]/rate", "account/rewards", "account/promocode", 
 test("every account write names the account the page shows, and its route refuses another one before any upstream call", () => {
   for (const route of writeRoutes) {
     const file = source(`app/api/${route}/route.ts`);
-    const write = file.slice(file.search(/async function (POST|PATCH|DELETE|bookmark)\(/));
+    const write = file.slice(file.search(/(async function bookmark|const (POST|PATCH) = once)\(/));
     const refusal = write.search(/if \(!await sameAccount\(request, session\)\) return jsonResponse\(\{ error: ACCOUNT_CHANGED, code: "local\.account\.changed" \}, session, 409\);/);
     assert.ok(refusal > write.indexOf("beforeSend(() => getSession(request))"), route);
     assert.ok(refusal < write.search(/await (rateTrip|setAutoSpend|consumePromoCode|updateProfile|setFavorite|requestExtraTime|setAutoRenewal|contactSupport)\(/), route);
   }
   for (const route of ["dashboard", "account/rewards"]) {
     const file = source(`app/api/${route}/route.ts`);
-    const read = file.slice(file.indexOf("async function GET("), file.indexOf("async function PATCH(") > 0 ? file.indexOf("async function PATCH(") : undefined);
+    const read = file.slice(file.indexOf("async function GET("), file.indexOf("const PATCH = once(") > 0 ? file.indexOf("const PATCH = once(") : undefined);
     assert.match(read, /if \(await readsOtherAccount\(request, session\)\) return jsonResponse\(\{ error: ACCOUNT_CHANGED, code: "local\.account\.changed" \}, session, 409\);/, route);
   }
   for (const file of ["components/account-actions.tsx", "components/auto-renewal.tsx", "components/contact-support.tsx", "components/invite-friend.tsx", "components/via-action.tsx", "lib/trip-end.ts"]) {

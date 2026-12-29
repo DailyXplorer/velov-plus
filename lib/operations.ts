@@ -35,6 +35,8 @@ export function blockedMessage(blocked: Blocked, held: boolean): string | null {
 }
 
 export const ACCOUNT_HEADER = "x-velov-account";
+export const ONCE_HEADER = "x-velov-once";
+export const onceHeader = () => ({ [ONCE_HEADER]: crypto.randomUUID() });
 
 export async function accountDigest(account: string): Promise<string> {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(account.trim().toLowerCase()));

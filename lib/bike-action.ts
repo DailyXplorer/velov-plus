@@ -1,7 +1,7 @@
 import { type Booking, BOOKING_MINUTES, type Outcome, RELEASE_DISTANCE, RELEASE_SECONDS, type Trip, bookResultSchema, unlockResultSchema } from "./models.ts";
 import { type Check, HISTORY_LAG, networkFailure, routeFailure } from "./outcome.ts";
 import type { TripCheck } from "./trip-end.ts";
-import { ACCOUNT_HEADER, accountDigest } from "./operations.ts";
+import { ACCOUNT_HEADER, accountDigest, onceHeader } from "./operations.ts";
 
 export const BIKE_ACTION_TIMEOUT = 60_000;
 const MAYBE: Record<BikeAction, string> = {
@@ -16,7 +16,7 @@ export async function sendBikeAction(action: BikeAction, target: Target, send: t
   const body = action === "book" ? { stationNumber: target.stationNumber, bikeNumber: target.bikeNumber } : { stationNumber: target.stationNumber, standNumber: target.standNumber, bikeNumber: target.bikeNumber, ...(target.second ? { second: true } : {}) };
   const startedAt = now();
   try {
-    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    const headers: Record<string, string> = { "Content-Type": "application/json", ...onceHeader() };
     if (target.account) headers[ACCOUNT_HEADER] = await accountDigest(target.account);
     const response = await send(action === "book" ? "/api/bookings" : "/api/unlock", { method: "POST", headers, body: JSON.stringify(body), signal: AbortSignal.timeout(BIKE_ACTION_TIMEOUT) });
     const raw: unknown = await response.json().catch(() => null);

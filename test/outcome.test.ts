@@ -110,7 +110,7 @@ test("a read that fails before the write is a clear « nothing sent », only an 
   assert.equal(await beforeSend(async () => 42), 42);
   for (const route of ["unlock", "bookings", "trips/[id]/rate", "account/rewards", "account/promocode", "account/invitation", "account/profile", "account/favorites/[number]", "account/via", "account/auto-renewal", "account/contact"]) {
     const source = readFileSync(`app/api/${route}/route.ts`, "utf8");
-    const write = source.slice(source.search(/async function (POST|PATCH|DELETE|bookmark)\(/));
+    const write = source.slice(source.search(/(async function bookmark|const (POST|PATCH) = once)\(/));
     assert.match(write, /beforeSend\(\(\) => getSession\(request\)\)/, route);
   }
 });

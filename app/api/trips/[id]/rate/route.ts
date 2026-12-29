@@ -3,11 +3,12 @@ import { readJsonBody, requireSameOrigin } from "@/lib/auth-protocol";
 import { rateBodySchema } from "@/lib/models";
 import { rateTrip } from "@/lib/velov";
 import { ACCOUNT_CHANGED, beforeSend, errorResponse, getSession, jsonResponse, sameAccount, type Session } from "@/lib/session";
+import { once } from "@/lib/once";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
-export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export const POST = once(async (request: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
   let session: Session | null = null;
   try {
     requireSameOrigin(request);
@@ -20,4 +21,4 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const outcome = await rateTrip(session, id, body.data);
     return jsonResponse(outcome.ok ? { rated: true } : outcome, session);
   } catch (error) { return errorResponse(error, session); }
-}
+});
