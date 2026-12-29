@@ -131,7 +131,10 @@ export function Companion({ start }: { start: StartMode }) {
     } finally {
       setRefreshing(false);
     }
-  }, (data) => setState({ kind: "ready", data: { ...data, ongoing: data.ongoing?.filter((trip) => !dockedTrips.current.has(trip.id)) ?? null } })));
+  }, (data) => setState((current) => {
+    const ongoing = data.ongoing ?? (current.kind === "ready" ? current.data.ongoing : null);
+    return { kind: "ready", data: { ...data, ongoing: ongoing?.filter((trip) => !dockedTrips.current.has(trip.id)) ?? null } };
+  })));
   const loadDashboard = dashboard.request;
   const riding = state.kind === "ready" && Boolean(state.data.ongoing?.length);
   const account = useMemo(() => ({ email, bookings, riding, spent: () => { forgetStats(); void loadDashboard(); }, changed: () => { forgetStats(); void loadBookings(); }, unlocked: (tripId: string | null, bikeNumber: number, sentAt?: number) => watch.current?.follow(tripId, bikeNumber, sentAt), released: setReleased, recheck: loadDashboard }), [email, bookings, riding, loadDashboard, loadBookings]);

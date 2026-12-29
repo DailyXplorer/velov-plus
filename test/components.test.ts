@@ -449,6 +449,19 @@ test("an accepted renewal reads the account again", async () => {
   location.hash = "";
 });
 
+test("the ride on screen stays when a refresh cannot read it", async () => {
+  location.hash = "";
+  const going = ride("t-going", { status: "STARTED", endedAt: null });
+  const reads = [{ ongoing: [going] }, { ongoing: null, warnings: ["Vos trajets en cours sont momentanément indisponibles."] }];
+  answers["GET /api/dashboard"] = () => Response.json({ ...account(new Date().toISOString(), false), ...(reads.length > 1 ? reads.shift() : reads[0]) });
+  shown = await open();
+  await settle(50);
+  assert.match(pageText(), /Trajet en cours/);
+  await press("Actualiser mon compte", 50);
+  assert.match(pageText(), /Certaines informations sont indisponibles/);
+  assert.match(pageText(), /Trajet en cours/);
+});
+
 test("a cancelled ride leaves the banner without a « Trajet terminé » sheet", async () => {
   location.hash = "";
   const realNow = Date.now;

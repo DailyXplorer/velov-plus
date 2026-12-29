@@ -63,5 +63,5 @@ test("a reload asked while one runs is queued once instead of dropped", async ()
 });
 
 test("the ongoing banner leaves out a trip already docked", () => {
-  assert.match(readFileSync("components/companion.tsx", "utf8"), /ongoing: data\.ongoing\?\.filter\(\(trip\) => !dockedTrips\.current\.has\(trip\.id\)\) \?\? null/);
+  assert.match(readFileSync("components/companion.tsx", "utf8"), /ongoing: ongoing\?\.filter\(\(trip\) => !dockedTrips\.current\.has\(trip\.id\)\) \?\? null/);
 });
