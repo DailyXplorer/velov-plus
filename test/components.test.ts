@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, test } from "node:test";
+import { act, button, createElement as h, press, render, settle, type } from "./fixtures/dom.ts";
+import type { Bike, Booking, Station, Trip } from "../lib/models.ts";
+import type { PeriodStats, Stats } from "../lib/stats.ts";
+
+const { renderToStaticMarkup: firstMarkup } = await import("react-dom/server");
+const { Modal } = await import("../components/ui.tsx");
+const { StatsView } = await import("../components/stats.tsx");
+const { AccountPage } = await import("../components/dashboard.tsx");
+const { StationBikes } = await import("../components/station-bikes.tsx");
+const { Companion } = await import("../components/companion.tsx");
+const { InviteFriend } = await import("../components/invite-friend.tsx");
+const { AutoSpendSetting } = await import("../components/account-actions.tsx");
+const { TripEndedSheet } = await import("../components/trip-sheet.tsx");
+const { BikeActions, BookingsContext } = await import("../components/bike-actions.tsx");
+const { ContactSupport, writeAboutTrip } = await import("../components/contact-support.tsx");
+const { operations } = await import("../components/operations.ts");
+const { ACCOUNT_HEADER, ONCE_HEADER, OPERATIONS_KEY, accountDigest } = await import("../lib/operations.ts");
+const { promoKey } = await import("../lib/promo-storage.ts");
+const { sessionGate } = await import("../lib/session-gate.ts");
+const { starVote } = await import("../lib/trip-end.ts");
+
+const ACCOUNT = "jean.dupont@example.com";
+const digest = await accountDigest(ACCOUNT);
+const realFetch = globalThis.fetch;
+let calls: { method: string; url: string; body: unknown; account: string | null; once: string | null }[] = [];
+let answers: Record<string, (body: unknown) => Response | Promise<Response>> = {};
+let shown: Awaited<ReturnType<typeof render>> | null = null;
+
+beforeEach(() => {
+  calls = [];
+  answers = {};
+  localStorage.clear();
+  operations.changed();
+  sessionGate.end();
+  globalThis.fetch = (async (url: string, init: RequestInit = {}) => {
+    const call = { method: init.method ?? "GET", url: String(url), body: init.body ? JSON.parse(String(init.body)) : null, account: new Headers(init.headers).get(ACCOUNT_HEADER), once: new Headers(init.headers).get(ONCE_HEADER) };
+    calls.push(call);
+    const known = Object.keys(answers).find((start) => `${call.method} ${call.url}`.startsWith(start));
+    if (!known) throw new Error(`Unexpected request: ${call.method} ${call.url}`);
+    return answers[known](call.body);
+  }) as typeof fetch;
+});
+afterEach(async () => {
+  await shown?.leave();
+  shown = null;
+  globalThis.fetch = realFetch;
+  const sent = calls.filter((call) => call.method !== "GET").map((call) => call.once);
+  for (const id of sent) assert.match(id ?? "", /^[\da-f-]{36}$/);
+  assert.equal(new Set(sent).size, sent.length, "each confirmation has its own number");
+});
+
+const sentTo = (url: string) => calls.filter((call) => call.method === "POST" && call.url === url).map((call) => call.body);
+const pageText = () => document.body.textContent ?? "";
+const dialogs = () => [...document.querySelectorAll("dialog")];
+const outcome = (extra: object = {}) => ({ ok: true, httpStatus: 200, transactionState: null, code: null, message: null, detail: null, ...extra });
+const context = (extra: object = {}) => ({ bookings: [], changed() {}, unlocked() {}, released() {}, recheck: async () => null, email: ACCOUNT, riding: false, spent() {}, ...extra });
+const station: Station = { id: "2002", number: 2002, name: "Bellecour", address: "", lat: 45.75, lon: 4.83, mechanical: 1, electrical: 0, stands: 5, open: true };
+const bike: Bike = { number: 1234, type: "mechanical", standNumber: 4, status: "AVAILABLE", statusLabel: null, isReserved: true, rating: null, batteryPercent: null, frameId: null, lastTripAt: null, lastControlAt: null, nextCheckAt: null, lastSignalAt: null, nextReviewAt: null };
+const booking = (endsAt: string): Booking => ({ id: "b-1", stationNumber: 2002, stationName: "Bellecour", standNumber: 4, bikeNumber: 1234, endsAt, lat: null, lon: null });
+
+test("a dialog the browser forces shut while it must stay comes back, and closes when it may", async () => {
+  let held = true, asked = 0;
+  shown = await render(h(Modal, { titleId: "t", onClose: () => { asked += 1; }, children: "Envoi" }));
+  const [dialog] = dialogs();
+  await act(() => { dialog.close(); });
+  await settle();
+  assert.equal(dialog.open, true, "a second Escape never hides an action being sent");
+  assert.equal(asked, 1);
+  held = false;
+  await shown.show(held ? null : h("p", null, "Fini"));
+  assert.equal(dialogs().length, 0);
+  assert.equal(document.body.style.overflow, "");
+});
+
+test("stacked dialogs give the page its scroll back, whatever closes first", async () => {
+  const view = (first: boolean, second: boolean) => h("div", null, first ? h(Modal, { key: "1", titleId: "1", onClose() {}, children: "1" }) : null, second ? h(Modal, { key: "2", titleId: "2", onClose() {}, children: "2" }) : null);
+  for (const steps of [[[false, false]], [[false, true], [false, false]], [[true, false], [false, false]]]) {
+    shown = await render(view(true, false));
+    await shown.show(view(true, true));
+    for (const [first, second] of steps) {
+      await shown.show(view(first, second));
+      assert.equal(document.body.style.overflow, first || second ? "hidden" : "", JSON.stringify(steps));
+    }
+    await shown.leave();
+  }
+  shown = null;
+});
+
+test("a press that starts in a field and ends outside keeps the dialog; a press outside closes it", async () => {
+  let asked = 0;
+  shown = await render(h(Modal, { titleId: "t", onClose: () => { asked += 1; }, children: h("input") }));
+  const [dialog] = dialogs();
+  const fire = (target: Element, name: string) => act(() => { target.dispatchEvent(new PointerEvent(name, { bubbles: true })); });
+  await fire(dialog.querySelector("input")!, "pointerdown");
+  await fire(dialog, "click");
+  assert.equal(asked, 0);
+  await fire(dialog, "pointerdown");
+  await fire(dialog, "click");
+  assert.equal(asked, 1);
+});
