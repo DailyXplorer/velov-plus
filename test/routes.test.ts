@@ -341,3 +341,20 @@ test("an invitation left uncertain for months can still be checked", async () =>
   assert.equal(await since(Date.now() - 200 * 86_400_000)(), 200);
   for (const at of [0, -1, 1.5, Date.now() + 86_400_000]) assert.equal(await since(at)(), 400, String(at));
 });
+
+test("a second bike leaves on the plan that carries no ride, the first one on the usual plan", async () => {
+  const unlock = await import("../app/api/unlock/route.ts");
+  answers = {
+    [`/accounts/${ACCOUNT}/subscriptions?periods=CURRENT`]: [{ id: "main", type: "LT", periods: [{ id: "p-1", offerId: 1 }] }, { id: "ticket", type: "ST", periods: [{ id: "p-2", offerId: INVITATION_OFFER }] }],
+    [`/accounts/${ACCOUNT}/subscriptions?periods=FUTURE`]: [],
+    [`/accounts/${ACCOUNT}/trips/ongoing`]: [{ id: "t-1", status: "STARTED", bikeNumber: 1, subscriptionId: "main", startDateTime: "2026-10-29T12:00:10" }],
+    [`/accounts/${ACCOUNT}/trips?status=FINISHED`]: []
+  };
+  answerWrites(() => Response.json({ transactionState: "OK" }));
+  for (const [second, plan] of [[false, "main"], [true, "ticket"]] as const) {
+    writes.length = 0;
+    await unlock.POST(await request("/api/unlock", { method: "POST", body: { stationNumber: 2002, standNumber: 4, bikeNumber: 1234, ...(second ? { second } : {}) } }));
+    assert.equal(writes.length, 1);
+    assert.ok(writes[0].url.endsWith(`/accounts/${ACCOUNT}/subscriptions/${plan}/trips`), writes[0].url);
+  }
+});

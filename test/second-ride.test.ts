@@ -7,7 +7,7 @@ import { ACCOUNT_HEADER, ACTION_TIMEOUT } from "../lib/operations.ts";
 import { isUncertain } from "../lib/outcome.ts";
 import { sendInvitation, sendPromoCode } from "../lib/promo-client.ts";
 import { deferPromoCode, readPromoCodes, removePromoCode, savePromoCode } from "../lib/promo-storage.ts";
-import { type InvitationStatus, canConfirm, passFor, passNote } from "../lib/second-ride.ts";
+import { type InvitationStatus, canConfirm, passFor, passNote, refusedInvitation } from "../lib/second-ride.ts";
 
 const original = globalThis.fetch;
 beforeEach(() => { globalThis.fetch = (() => { throw new Error("Real network forbidden"); }) as typeof fetch; });
@@ -111,4 +111,10 @@ test("the unlock goes: invitation first, release only once it is ready, one bike
   assert.equal(send.match(/sendBikeAction\(/g)?.length, 1);
   assert.ok(send.indexOf('if (action === "unlock" && second.failed) { void second.load(); return; }') < send.indexOf("sendBikeAction("), "an offer that could not be read is read again, never skipped");
   assert.match(bike, /onSpent: \(\) => account\?\.spent\(\)/);
+});
+
+test("a passing refusal of the account, the rights or the rate says nothing about the invitation", () => {
+  const refused = (httpStatus: number) => refusedInvitation({ ok: false, httpStatus, transactionState: null, code: "upstream.refused", message: null, detail: null });
+  for (const status of [401, 403, 429]) assert.equal(refused(status), null, String(status));
+  assert.equal(refused(400), "other");
 });

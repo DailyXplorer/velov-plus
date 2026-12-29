@@ -132,3 +132,83 @@ test("a booking that ran out no longer makes its bike the account’s own", asyn
   }
   shown = null;
 });
+
+const place = { stationNumber: 2002, stationName: "Bellecour", standNumber: 4, bikeNumber: 1234, lat: null, lon: null };
+const REFUSED = "Vélo’v n’a pas accepté cette invitation. Elle reste enregistrée.";
+const keep = (codes: string[]) => localStorage.setItem(promoKey(digest), JSON.stringify(codes.map((code) => ({ code, createdAt: "2026-12-28T09:00:00Z" }))));
+const kept = () => (JSON.parse(localStorage.getItem(promoKey(digest)) ?? "[]") as { code: string }[]).map((entry) => entry.code);
+
+async function secondBike(extra: object = {}) {
+  answers["GET /api/account/invitation"] ??= () => Response.json({ riding: true, ready: false, ticket: false, cost: 50, balance: 500 });
+  answers["GET /api/trips/current"] ??= () => Response.json({ ongoing: [], latest: null, recent: [] });
+  answers["POST /api/unlock"] ??= () => Response.json({ ...outcome({ transactionState: "OK" }), ongoing: null });
+  shown = await render(h(BookingsContext.Provider, { value: context({ riding: true, ...extra }), children: h(BikeActions, { place, initial: "unlock", onDone() {} }) }));
+  await settle(30);
+}
+
+test("a refused invitation gives way to the next one, whichever step refused it", async () => {
+  for (const code of ["local.invitation.code", "local.invitation.refused", "local.invitation.price", "process.refused"]) {
+    calls = [];
+    localStorage.clear();
+    keep(["OLD", "GOOD"]);
+    answers["POST /api/account/invitation"] = (body) => Response.json((body as { code: string }).code === "GOOD" ? { ...outcome(), converted: true } : { ...outcome({ ok: false, httpStatus: 400, code, message: REFUSED }), converted: false });
+    await secondBike();
+    await press("Confirmer", 30);
+    assert.match(pageText(), /n’a pas accepté cette invitation/);
+    assert.equal(sentTo("/api/unlock").length, 0);
+    assert.deepEqual(kept(), ["GOOD", "OLD"], "the refused code goes last, for the next time too");
+    await press("Réessayer", 30);
+    assert.deepEqual(sentTo("/api/account/invitation"), [{ code: "OLD" }, { code: "GOOD" }], code);
+    assert.deepEqual(sentTo("/api/unlock"), [{ stationNumber: 2002, standNumber: 4, bikeNumber: 1234, second: true }]);
+    assert.deepEqual(kept(), ["OLD"], "the used code leaves, the refused one stays");
+    await shown!.leave();
+  }
+  shown = null;
+});
+
+test("once every saved invitation is refused, the screen names the price of a new one, and never sells two in a row", async () => {
+  keep(["OLD"]);
+  answers["POST /api/account/invitation"] = () => Response.json({ ...outcome({ ok: false, httpStatus: 400, code: "local.invitation.code", message: REFUSED }), converted: false });
+  answers["POST /api/account/promocode"] = () => Response.json({ ...outcome(), promoCode: "NEW" });
+  await secondBike();
+  await press("Confirmer", 30);
+  assert.match(pageText(), /ce vélo utilisera une invitation à 50\u00a0points/);
+  assert.equal(sentTo("/api/account/promocode").length, 0, "nothing is bought before a new confirmation");
+  await press("Réessayer", 30);
+  assert.deepEqual(sentTo("/api/account/promocode"), [{ expectedCost: 50 }]);
+  assert.deepEqual(kept(), ["OLD", "NEW"], "a code that was paid stays, even refused");
+  assert.doesNotMatch(pageText(), /points/);
+  await press("Réessayer", 30);
+  assert.match(pageText(), /Terminez votre trajet/);
+  assert.equal(sentTo("/api/account/promocode").length, 1);
+  assert.equal(sentTo("/api/unlock").length, 0);
+});
+
+test("a refusal that does not blame the code itself never leads to spending points", async () => {
+  keep(["OLD"]);
+  answers["POST /api/account/invitation"] = () => Response.json({ ...outcome({ ok: false, httpStatus: 400, code: "local.invitation.refused", message: REFUSED }), converted: false });
+  await secondBike();
+  await press("Confirmer", 30);
+  assert.doesNotMatch(pageText(), /points/);
+  await press("Réessayer", 30);
+  assert.match(pageText(), /Terminez votre trajet/);
+  assert.equal(sentTo("/api/account/invitation").length, 1);
+  assert.equal(sentTo("/api/account/promocode").length, 0);
+});
+
+test("a purchase that failed stops there, even when its answer holds a code", async () => {
+  answers["POST /api/account/promocode"] = () => Response.json({ ...outcome({ ok: false, httpStatus: 400, code: "rewards.refused", message: "Refusé." }), promoCode: "ODD" });
+  await secondBike();
+  await press("Confirmer", 30);
+  assert.equal(sentTo("/api/account/invitation").length, 0);
+  assert.equal(sentTo("/api/unlock").length, 0);
+});
+
+test("an invitation that was not needed stays saved", async () => {
+  keep(["SPARE"]);
+  answers["POST /api/account/invitation"] = () => Response.json({ ...outcome(), converted: false });
+  await secondBike();
+  await press("Confirmer", 30);
+  assert.equal(sentTo("/api/unlock").length, 1);
+  assert.deepEqual(kept(), ["SPARE"]);
+});

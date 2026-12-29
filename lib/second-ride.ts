@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { formatCountSans, outcomeSchema } from "./models.ts";
+import { type Outcome, formatCountSans, outcomeSchema } from "./models.ts";
+import { isUncertain } from "./outcome.ts";
 import type { SavedPromo } from "./promo-storage.ts";
 
 export const invitationSchema = z.object({
@@ -18,14 +19,22 @@ export type Pass =
   | { kind: "held" }
   | { kind: "closed" };
 
-export function passFor(status: InvitationStatus, codes: SavedPromo[] | null, unconfirmed: boolean): Pass | null {
+export function passFor(status: InvitationStatus, codes: SavedPromo[] | null, unconfirmed: boolean, refused: readonly string[] = []): Pass | null {
   if (!status.riding) return null;
   if (status.ready) return { kind: "ready", ticket: status.ticket };
   if (codes === null) return { kind: "closed" };
-  if (codes.length) return { kind: "code", code: codes[0].code };
+  const next = codes.find(({ code }) => !refused.includes(code));
+  if (next) return { kind: "code", code: next.code };
   if (unconfirmed) return { kind: "held" };
   if (status.cost === null || status.balance === null) return { kind: "closed" };
   return status.balance >= status.cost ? { kind: "points", cost: status.cost } : { kind: "short", missing: status.cost - status.balance };
+}
+
+export function refusedInvitation(outcome: Outcome): "code" | "other" | null {
+  if (outcome.ok || isUncertain(outcome) || !outcome.code) return null;
+  if (outcome.code === "local.invitation.code") return "code";
+  if (outcome.code === "local.invitation.refused" || outcome.code === "local.invitation.price") return "other";
+  return outcome.httpStatus >= 400 && ![401, 403, 429].includes(outcome.httpStatus) && !outcome.code.startsWith("local.") ? "other" : null;
 }
 
 export const canConfirm = (pass: Pass) => pass.kind === "ready" || pass.kind === "code" || pass.kind === "points";

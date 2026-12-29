@@ -33,6 +33,7 @@ function parisTime(now: number) {
 }
 
 const REFUSED = "Vélo’v n’a pas accepté cette invitation. Elle reste enregistrée.";
+const NOT_ABOUT_THE_CODE = new Set([401, 403, 408, 429]);
 const quote = z.object({ offerId: z.number(), finalPrice: z.number() });
 
 export async function quoteInvitation({ code, ...auth }: Auth & { code: string }, send: typeof fetch = sendWrite, now = Date.now()): Promise<Outcome | null> {
@@ -42,7 +43,7 @@ export async function quoteInvitation({ code, ...auth }: Auth & { code: string }
     body: JSON.stringify({ supplements: [], promocode: code, subscriptionStart: parisTime(now), birthDate: null, paymentMethod: "CB", deliveryType: null, bikeModelId: null, renewal: false })
   });
   const reply = await answer(response);
-  if (response.status >= 400 && response.status < 500 && reply.code) return { ...refusal("local.invitation.code", REFUSED), detail: [reply.code, reply.detail].filter(Boolean).join(" · ") };
+  if (response.status >= 400 && response.status < 500 && !NOT_ABOUT_THE_CODE.has(response.status) && reply.code) return { ...refusal("local.invitation.code", REFUSED), detail: [reply.code, reply.detail].filter(Boolean).join(" · ") };
   if (!response.ok) throw new Error(`quote ${response.status}`);
   const price = quote.parse(reply.value);
   if (price.offerId === INVITATION_OFFER && price.finalPrice === 0) return null;

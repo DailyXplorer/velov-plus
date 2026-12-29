@@ -47,7 +47,7 @@ test("a code the quote refuses is a clear refusal, a quote that fails is not a v
   const refused = await quoteInvitation(auth, recorder(400, { code: "promocodes.exception.invalid", message: "Unknown" }).send, now);
   assert.equal(refused?.code, "local.invitation.code");
   assert.equal(refusesBike(refused!), false, "another bike would not help");
-  for (const [status, body] of [[500, {}], [200, {}], [200, { offerId: 579060 }], [404, {}]] as const) await assert.rejects(quoteInvitation(auth, recorder(status, body).send, now), String(status));
+  for (const [status, body] of [[500, {}], [200, {}], [200, { offerId: 579060 }], [404, {}], [401, { code: "account.unauthorized" }], [403, { code: "role.not.allowed" }], [429, { code: "too.many" }]] as const) await assert.rejects(quoteInvitation(auth, recorder(status, body).send, now), String(status));
 });
 
 test("the conversion is one process on the account, with the typed values of the app", async () => {
