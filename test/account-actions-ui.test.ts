@@ -137,7 +137,7 @@ test("F2: the invite state lives in the store, Obtenir une invitation keeps it, 
   assert.match(invite, /function open\(\) \{\n\s+if \(!operation\) setOutcome\(null\);/);
   assert.match(invite, /uncertain && verification\?\.kind === "not-debited" \? <Button onClick=\{\(\) => void retry\(\)\}>Je n’ai pas été débité, réessayer<\/Button>/);
   assert.equal(invite.match(/débité, réessayer/g)?.length, 1);
-  assert.match(invite, /async function retry\(\) \{\n\s+if \(!operationKey\) return;[\s\S]*?await retryVerified\(operations, operationKey, verification, /);
+  assert.match(invite, /async function retry\(\) \{\n\s+if \(!operationKey \|\| justSettled\(\)\) return;[\s\S]*?await retryVerified\(operations, operationKey, verification, /);
   assert.match(invite, /\{uncertain \|\| verification\?\.kind === "debited" \? <a className="text-link" href="#account">Écrire au service client<\/a> : null\}/);
   assert.doesNotMatch(invite, /pendingAccounts|finally \{/);
   assert.match(invite, /accountJson\(`\/api\/account\/rewards\?since=\$\{sentAt - DEBIT_SLACK\}`, rewardsHistorySchema, /);

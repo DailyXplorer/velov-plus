@@ -11,7 +11,7 @@ import { toaster } from "@/lib/toast";
 import { ACCOUNT_HEADER, DEBIT_SLACK, type Verification, blockedMessage, inviteDebit, inviteSentAt, retryVerified, rewardsHistorySchema, runOnce, verificationOf } from "@/lib/operations";
 import { accountJson } from "./get-json";
 import { sessionGate } from "@/lib/session-gate";
-import { operations, useAccountKey, useOperation, useSending } from "./operations";
+import { operations, useAccountKey, useOperation, useSending, useSettledPause } from "./operations";
 import { Button, Modal } from "./ui";
 
 const storageWarning = "Ce navigateur ne peut pas garder votre invitation. Copiez son code maintenant.";
@@ -106,7 +106,7 @@ export function InviteFriend({ cost, balance, account, onChanged }: { onChanged:
   }
 
   async function retry() {
-    if (!operationKey) return;
+    if (!operationKey || justSettled()) return;
     const samePrice = cost !== null && cost === heldCost;
     await retryVerified(operations, operationKey, verification, async () => { if (samePrice) await confirm(); });
   }
@@ -129,6 +129,7 @@ export function InviteFriend({ cost, balance, account, onChanged }: { onChanged:
     catch { toaster.show("Le code n’a pas pu être copié. Sélectionnez-le pour le copier vous-même."); }
   }
   const pending = operation?.status === "sending";
+  const justSettled = useSettledPause(operation?.status === "uncertain" ? `${operation.id}:${verification?.kind === "not-debited"}` : null);
   const blocked = pending && sendingHere;
   const uncertain = operation?.status === "uncertain" ? operation.outcome : null;
   const shown = uncertain ?? outcome;
@@ -159,7 +160,7 @@ export function InviteFriend({ cost, balance, account, onChanged }: { onChanged:
         <Button variant="ghost" disabled={blocked} onClick={close}>{settled ? "Fermer" : "Annuler"}</Button>
         {uncertain && verification?.kind === "not-debited" ? <Button onClick={() => void retry()}>Je n’ai pas été débité, réessayer</Button>
           : uncertain ? <Button variant="secondary" pending={verification?.kind === "checking"} onClick={() => void verify()}>Vérifier mes points</Button>
-          : !settled ? <Button pending={pending} disabled={!canObtain} onClick={() => void confirm()}>Confirmer</Button> : null}
+          : !settled ? <Button pending={pending} disabled={!canObtain} onClick={() => { if (!justSettled()) void confirm(); }}>Confirmer</Button> : null}
       </div>
     </Modal> : null}
   </>;

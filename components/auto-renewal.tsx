@@ -9,7 +9,7 @@ import { ACCOUNT_HEADER, blockedMessage, runOnce, settleHeld, onceHeader } from 
 import { sessionGate } from "@/lib/session-gate";
 import { renewalCheck } from "@/lib/checks";
 import { readDashboard } from "./get-json";
-import { operations, useAccountKey, useOperation, useSending } from "./operations";
+import { operations, useAccountKey, useOperation, useSending, useSettledPause } from "./operations";
 import { XIcon } from "./icons";
 import { Button, Modal } from "./ui";
 
@@ -32,10 +32,11 @@ export function AutoRenewal({ subscriptionId, account, value, allowed, onChanged
   const next = operation ? operation.meta.wanted === 1 : !value;
   const pending = operation?.status === "sending";
   const uncertain = operation?.status === "uncertain";
+  const justSettled = useSettledPause(operation && uncertain ? operation.id : null);
   const failure = operation?.outcome ?? refusal;
 
   async function confirm() {
-    if (!operationKey || !subscriptionId || !digest) return;
+    if (!operationKey || !subscriptionId || !digest || justSettled()) return;
     setFailure(null);
     setNotice(null);
     const stamp = sessionGate.stamp();

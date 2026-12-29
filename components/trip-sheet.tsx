@@ -11,7 +11,7 @@ import { ratingCheck } from "@/lib/checks";
 import { blockedMessage, runOnce, settleHeld } from "@/lib/operations";
 import { sessionGate } from "@/lib/session-gate";
 import { readDashboard } from "./get-json";
-import { operations, useAccountKey, useOperation, useSending } from "./operations";
+import { operations, useAccountKey, useOperation, useSending, useSettledPause } from "./operations";
 import { BookingsContext } from "./bike-actions";
 import { formatDistance } from "@/lib/geo";
 import { Button, Eyebrow, Modal, TextButton } from "./ui";
@@ -67,8 +67,10 @@ function RateBike({ trip, bikeNumber, onLater, onRated }: { trip: Trip; bikeNumb
   const failure = operation ? operation.outcome : refused;
   const sending = operation?.status === "sending";
   const uncertain = operation?.status === "uncertain";
+  const justSettled = useSettledPause(operation && uncertain ? operation.id : null);
 
   async function submit(picked: Stars) {
+    if (justSettled()) return;
     setRefused(null);
     setNotice(null);
     if (!rateKey || !digest) return;

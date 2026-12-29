@@ -13,7 +13,7 @@ import { sessionGate } from "@/lib/session-gate";
 import { toaster } from "@/lib/toast";
 import { accountJson } from "./get-json";
 import { canConfirm, passNote } from "@/lib/second-ride";
-import { operations, useAccountKey, useOperation, useSending } from "./operations";
+import { operations, useAccountKey, useOperation, useSending, useSettledPause } from "./operations";
 import { useSecondRide } from "./second-ride";
 import { Button, Ghost, Modal } from "./ui";
 
@@ -177,10 +177,9 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
   const step: Step = held ? { kind: held.operation.status === "sending" ? "sending" : "confirm", action: held.action } : chosen;
   const failure = held ? held.operation.outcome : refused;
   const uncertainId = held?.operation.status === "uncertain" ? held.operation.id : null;
-  const settledAt = useRef(0);
-  useEffect(() => uncertainId ? () => { settledAt.current = Date.now(); } : undefined, [uncertainId]);
   const second = useSecondRide({ digest, wanted: wantsUnlock && held?.operation.status !== "uncertain" && (account?.riding === true || maxed), onSpent: () => account?.spent(), recheck: async () => account?.recheck() });
   const { pass } = second;
+  const justSettled = useSettledPause(uncertainId ?? (second.unsure ? "invitation" : second.failed ? "unread" : null));
   const stopped = !held && !failure && !second.working && (second.failed || second.unsure !== null || pass !== null && !canConfirm(pass));
 
   if (!account) return <p className="bike-action-signin">{signIn}</p>;
@@ -198,7 +197,7 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
   }
 
   async function send(action: Action) {
-    if (Date.now() - settledAt.current < SETTLED_PAUSE) return;
+    if (justSettled()) return;
     setFailure(null);
     setNotice(null);
     const key = keyOf(action);
@@ -314,7 +313,6 @@ export function UnlockModal({ booking, onClose, onOther }: { booking: Booking; o
 }
 
 const RING = 2 * Math.PI * 54;
-const SETTLED_PAUSE = 800;
 
 export function ReleaseSheet({ release: { place, until }, riding, onClose }: { release: Release; riding: boolean; onClose: () => void }) {
   const left = useSecondsLeft(until) ?? 0;

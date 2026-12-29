@@ -232,6 +232,23 @@ test("an invitation that was not needed stays saved", async () => {
   assert.deepEqual(kept(), ["SPARE"]);
 });
 
+test("a click meant for « Vérifier » on the invitation never unlocks the bike", async () => {
+  const held = outcome({ ok: false, httpStatus: 0, code: "network", message: "Vélo’v ne répond pas." });
+  localStorage.setItem(OPERATIONS_KEY, JSON.stringify({ [`ticket:${digest}`]: { id: "op-1", status: "uncertain", at: Date.now() - 1_000, keep: true, outcome: held, meta: { code: "GOOD", sentAt: Date.now() - 1_000 } } }));
+  operations.changed();
+  let ready = false;
+  answers["GET /api/account/invitation"] = () => Response.json({ riding: true, ready, ticket: ready, cost: 50, balance: 500 });
+  await secondBike();
+  assert.ok(button("Vérifier"));
+  ready = true;
+  await press("Vérifier", 30);
+  await press("Confirmer", 30);
+  assert.equal(sentTo("/api/unlock").length, 0);
+  await settle(850);
+  await press("Confirmer", 30);
+  assert.equal(sentTo("/api/unlock").length, 1);
+});
+
 test("a second message typed after an unconfirmed one is never erased", async () => {
   answers["POST /api/account/contact"] = () => Response.json(outcome({ ok: false, code: "local.unconfirmed", message: "Vélo’v n’a pas confirmé l’envoi." }));
   const trip = { id: "t-1", token: "TOKEN", startedAt: "2026-12-28T10:00:00Z", startStation: "Bellecour" } as Trip;
@@ -256,6 +273,102 @@ test("a second message typed after an unconfirmed one is never erased", async ()
   assert.equal(field().value, "Second message");
   assert.match(document.querySelectorAll(".contact-form .select-value")[1].querySelector("span:not([aria-hidden])")!.textContent!, /Bellecour/);
   assert.equal(sentTo("/api/account/contact").length, 2);
+});
+
+function uncertain(key: string, meta: Record<string, string | number>, age = 5 * 60_000) {
+  localStorage.setItem(OPERATIONS_KEY, JSON.stringify({ [key]: { id: "op-1", status: "uncertain", at: Date.now() - age, keep: true, outcome: outcome({ ok: false, httpStatus: 0, code: "network", message: "Vélo’v ne répond pas." }), meta } }));
+  operations.changed();
+}
+
+function ride(id: string, extra: object = {}) {
+  return {
+    id, status: "FINISHED", startedAt: new Date(Date.now() - 30 * 60_000).toISOString(), endedAt: new Date(Date.now() - 10 * 60_000).toISOString(), startStation: "Bellecour", endStation: "Part-Dieu", startStationNumber: 2002, endStationNumber: 3001, startStand: 1, endStand: 2,
+    distance: 2000, bikeNumber: 1234, bikeType: "mechanical", duration: 20, price: 0, fullPrice: 0, discount: 0, pointsEarned: 0, pointsSpent: 0, litigious: false, isRated: false, token: null, origin: null, ...extra
+  } as Trip;
+}
+
+async function checkThenTapTwice(check: string, confirm: string, sent: () => unknown[]) {
+  await press(check, 20);
+  await press(confirm, 20);
+  assert.equal(sent().length, 0, "the second tap was meant for the check");
+  await settle(850);
+  await press(confirm, 20);
+  assert.equal(sent().length, 1);
+}
+const sentBy = (method: string, start: string) => () => calls.filter((call) => call.method === method && call.url.startsWith(start));
+
+test("a second tap on a check that settles never sends the action that takes its place", async () => {
+  const unchanged = () => Response.json(account("2026-12-28T10:00:00Z", false));
+
+  uncertain(`renewal:${digest}:sub-1`, { wanted: 1 });
+  answers["GET /api/dashboard"] = unchanged;
+  answers["PATCH /api/account/auto-renewal"] = () => Response.json({ ...outcome(), autoRenewal: true, autoRenewalAllowed: true, verified: true });
+  shown = await render(h(AccountPage, { data: account("2026-12-28T10:00:00Z", false), onSaved() {}, onRenewal() {} }));
+  await settle(20);
+  await press("Renouvellement automatique");
+  await checkThenTapTwice("Vérifier", "Confirmer", sentBy("PATCH", "/api/account/auto-renewal"));
+  assert.deepEqual(calls.at(-1)!.body, { subscriptionId: "sub-1", autoRenewal: true });
+  await shown.leave();
+
+  localStorage.clear();
+  uncertain(`autoSpend:${digest}`, { wanted: 1 });
+  answers["PATCH /api/account/rewards"] = () => Response.json({ ...outcome(), autoSpend: true });
+  const saved: boolean[] = [];
+  shown = await render(h(AutoSpendSetting, { value: false, account: ACCOUNT, onChanged: (value: boolean) => { saved.push(value); } }));
+  await settle(20);
+  await press("Utilisation automatique des points");
+  await press("Vérifier", 20);
+  assert.deepEqual(saved, [], "a change Vélo’v did not keep is never announced as saved");
+  assert.equal(dialogs().length, 1);
+  await press("Confirmer", 20);
+  assert.equal(sentBy("PATCH", "/api/account/rewards")().length, 0);
+  await settle(850);
+  await press("Confirmer", 20);
+  assert.deepEqual(saved, [true]);
+  await shown.leave();
+
+  localStorage.clear();
+  uncertain(`rate:${digest}:t-tap`, { stars: 2 });
+  answers["GET /api/dashboard"] = () => Response.json({ ...account("2026-12-28T10:00:00Z", false), trips: [ride("t-tap")] });
+  answers["POST /api/trips/t-tap/rate"] = () => Response.json({ rated: true });
+  shown = await render(h(BookingsContext.Provider, { value: context(), children: h(TripEndedSheet, { trip: ride("t-tap"), onClose() {} }) }));
+  await settle(20);
+  await press("Vérifier", 20);
+  await press([...document.querySelectorAll("[role=radio]")][3]);
+  await press("Envoyer", 20);
+  assert.equal(sentBy("POST", "/api/trips/t-tap/rate")().length, 0);
+  await settle(850);
+  await press("Envoyer", 20);
+  assert.deepEqual(calls.at(-1)!.body, { bikeNumber: 1234, ...starVote(4) });
+  await shown.leave();
+
+  localStorage.clear();
+  uncertain(`invite:${digest}`, { cost: 50, balance: 500, sentAt: Date.now() - 20 * 60_000 }, 19 * 60_000);
+  answers["GET /api/account/rewards"] = () => Response.json({ movements: [], complete: true });
+  answers["POST /api/account/promocode"] = () => Response.json({ ...outcome(), promoCode: "NEW" });
+  shown = await render(h(InviteFriend, { cost: 50, balance: 500, account: ACCOUNT, onChanged() {} }));
+  await settle(20);
+  await press("Obtenir une invitation");
+  await checkThenTapTwice("Vérifier mes points", "Je n’ai pas été débité, réessayer", sentBy("POST", "/api/account/promocode"));
+});
+
+test("an invitation is never bought again at another price than the one checked", async () => {
+  uncertain(`invite:${digest}`, { cost: 50, balance: 500, sentAt: Date.now() - 20 * 60_000 }, 19 * 60_000);
+  answers["GET /api/account/rewards"] = () => Response.json({ movements: [], complete: true });
+  shown = await render(h(InviteFriend, { cost: 80, balance: 500, account: ACCOUNT, onChanged() {} }));
+  await settle(20);
+  await press("Obtenir une invitation");
+  await press("Vérifier mes points", 20);
+  await settle(850);
+  await press("Je n’ai pas été débité, réessayer", 20);
+  assert.equal(sentTo("/api/account/promocode").length, 0);
+  assert.match(pageText(), /80 points sont débités/);
+  await press("Confirmer", 20);
+  assert.equal(sentTo("/api/account/promocode").length, 0, "the second tap was meant for the old price");
+  answers["POST /api/account/promocode"] = () => Response.json({ ...outcome(), promoCode: "NEW" });
+  await settle(850);
+  await press("Confirmer", 20);
+  assert.deepEqual(sentTo("/api/account/promocode"), [{ expectedCost: 80 }]);
 });
 
 function open() {
@@ -319,4 +432,15 @@ test("an accepted renewal reads the account again", async () => {
   await press("Confirmer", 50);
   assert.deepEqual(calls.filter((call) => call.url === "/api/dashboard" || call.method === "PATCH").map((call) => call.method), ["GET", "PATCH", "GET"]);
   location.hash = "";
+});
+
+test("a second tap on « Réessayer » never confirms the unlock that takes its place", async () => {
+  let readable = false;
+  answers["GET /api/account/invitation"] = () => readable ? Response.json({ riding: true, ready: true, ticket: true, cost: 50, balance: 500 }) : Response.json({ error: "Indisponible", code: "unavailable" }, { status: 503 });
+  await secondBike();
+  assert.match(pageText(), /Vos invitations n’ont pas pu être lues/);
+  readable = true;
+  await press("Réessayer", 30);
+  await press("Confirmer", 30);
+  assert.equal(sentTo("/api/unlock").length, 0);
 });
