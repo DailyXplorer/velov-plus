@@ -101,6 +101,10 @@ export function bookingCheck(bookings: Booking[] | null, bikeNumber: number, sen
   return now - sentAt >= BOOKING_MINUTES * 60_000 ? "lapsed" : "unchanged";
 }
 
+export function bookingRuns({ endsAt }: Pick<Booking, "endsAt">, now = Date.now()): boolean {
+  return endsAt === null || !(Date.parse(endsAt) <= now);
+}
+
 export async function readBookingCheck(bikeNumber: number, sentAt: number, bookings: () => Promise<Booking[]>, trips: () => Promise<TripCheck>, now: () => number = Date.now): Promise<Check> {
   const check = bookingCheck(await bookings(), bikeNumber, sentAt, now());
   if (check !== "unchanged") return check;

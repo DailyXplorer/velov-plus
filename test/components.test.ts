@@ -118,3 +118,17 @@ test("changing the period while a bar shows its details never breaks the page", 
   assert.match(pageText(), /Temps à vélo par mois/);
   assert.equal(document.querySelector(".chart-tip"), null);
 });
+
+test("a booking that ran out no longer makes its bike the account’s own", async () => {
+  answers["GET /api/stations/2002/bikes"] = () => Response.json([bike]);
+  const view = (endsAt: number) => h(BookingsContext.Provider, { value: context({ bookings: [booking(new Date(Date.now() + endsAt).toISOString())] }), children: h(StationBikes, { station, onClose() {} }) });
+  for (const [endsAt, labels] of [[60_000, ["Déverrouiller"]], [-60_000, []]] as const) {
+    shown = await render(view(endsAt));
+    await settle(20);
+    await press(document.querySelector("[data-bike]")!);
+    assert.deepEqual([...document.querySelectorAll(".bike-action button")].map((item) => item.textContent), labels);
+    assert.equal(document.querySelectorAll(".bike-sheet .bike-reserved").length, endsAt > 0 ? 0 : 1);
+    await shown.leave();
+  }
+  shown = null;
+});

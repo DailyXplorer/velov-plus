@@ -3,6 +3,7 @@
 import { type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { ArrowClockwiseIcon, ArrowLeftIcon, BatteryEmptyIcon, BatteryFullIcon, BatteryHighIcon, BatteryLowIcon, BatteryMediumIcon, BicycleIcon, CaretDownIcon, CaretRightIcon, type Icon, LightningIcon, SignInIcon, StarHalfIcon, StarIcon, ThumbsUpIcon, WarningIcon, XIcon } from "./icons";
+import { bookingRuns } from "@/lib/bike-action";
 import { type AssessedBike, assessBikes, lateCheck } from "@/lib/bike-score";
 import { type Bike, type Resource, type Station, bikeSchema, capitalize, formatCountSans, formatDate, fromNow } from "@/lib/models";
 import { Button, EmptyState, Eyebrow, Ghost, LoadFailure, Modal } from "./ui";
@@ -42,9 +43,9 @@ function useLatestLoad<T>(load: (signal: AbortSignal) => Promise<T>, done: (resu
   return { run, refreshing };
 }
 
-function useOwnBikes() {
+function useOwnBikes(read?: unknown) {
   const bookings = useContext(BookingsContext)?.bookings;
-  return useMemo(() => new Set(bookings?.flatMap((booking) => booking.bikeNumber != null ? [booking.bikeNumber] : [])), [bookings]);
+  return useMemo(() => new Set(bookings?.flatMap((booking) => booking.bikeNumber != null && bookingRuns(booking) ? [booking.bikeNumber] : [])), [bookings, read]);
 }
 
 function assessForAccount(bikes: Bike[], own: Set<number>) {
@@ -116,7 +117,8 @@ function VerdictMark({ verdict }: { verdict: AssessedBike["verdict"] }) {
 function StationActions({ bike, station, onDone, onOther }: { bike: Bike; station: Station; onDone: () => void; onOther: () => void }) {
   const account = useContext(BookingsContext);
   const signIn = useContext(SignInContext);
-  const booking = account?.bookings.find((item) => item.bikeNumber === bike.number) ?? null;
+  const [openedAt] = useState(() => Date.now());
+  const booking = account?.bookings.find((item) => item.bikeNumber === bike.number && bookingRuns(item, openedAt)) ?? null;
   if (bike.status !== "AVAILABLE" || bike.standNumber == null || (bike.isReserved && !booking)) return null;
   if (!account) return signIn ? (
     <section className="bike-action" aria-label="Réserver ou déverrouiller">
@@ -201,7 +203,7 @@ function BikeSheetSkeleton({ atStation = true }: { atStation?: boolean }) {
 export function StationBikes({ station, onClose }: { station: Station; onClose: () => void }) {
   const [bikes, setBikes] = useState<Resource<Bike[]>>({ kind: "loading" });
   const [selected, setSelected] = useState<number | null>(null);
-  const own = useOwnBikes();
+  const own = useOwnBikes(bikes);
   const returnTo = useRef<number | null>(null);
   const list = useRef<HTMLUListElement>(null);
   const sending = useSending();
