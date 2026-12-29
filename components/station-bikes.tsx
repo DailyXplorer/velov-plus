@@ -249,7 +249,7 @@ export function StationBikes({ station, onClose }: { station: Station; onClose: 
           <h2 id="station-bikes-title" className="bikes-title">{station.name}</h2>
         )}
         <div className="bikes-actions">
-          {!opened ? <button className="icon-button" onClick={() => void load()} disabled={refreshing} aria-label="Actualiser les vélos" title="Actualiser"><ArrowClockwiseIcon size={19} weight="light" className={refreshing ? "spin" : undefined}/></button> : null}
+          {!opened ? <button className="icon-button" onClick={() => void load()} disabled={refreshing || bikes.kind === "loading"} aria-label="Actualiser les vélos" title="Actualiser"><ArrowClockwiseIcon size={19} weight="light" className={refreshing ? "spin" : undefined}/></button> : null}
           <button className="icon-button" onClick={onClose} disabled={sending} aria-label="Fermer"><XIcon size={20} weight="light"/></button>
         </div>
       </div>

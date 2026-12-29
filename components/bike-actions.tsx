@@ -15,7 +15,7 @@ import { accountJson } from "./get-json";
 import { canConfirm, passNote } from "@/lib/second-ride";
 import { operations, useAccountKey, useOperation, useSending, useSettledPause } from "./operations";
 import { useSecondRide } from "./second-ride";
-import { Button, Ghost, Modal } from "./ui";
+import { Button, Ghost, Modal, focusIfLost } from "./ui";
 
 export type Place = { stationNumber: number; stationName: string; standNumber: number; bikeNumber: number; lat: number | null; lon: number | null };
 export type Release = { place: Place; until: string };
@@ -92,7 +92,7 @@ function Confirm({ action, place, failure, uncertain, onCancel, onClose, onConfi
   const far = warnsOfDistance(action, distance);
   if (failure && uncertain) return (
     <>
-      <p className="bike-action-question">{action === "book" ? "Vérifiez votre réservation" : "Vérifiez le déverrouillage"}</p>
+      <p key="check" ref={focusIfLost} tabIndex={-1} className="bike-action-question">{action === "book" ? "Vérifiez votre réservation" : "Vérifiez le déverrouillage"}</p>
       <p className="bike-action-note bike-action-warning" role="alert">{failure.message ?? "Vélo’v ne répond pas."}{action === "unlock" ? ` Regardez si le vélo est libéré à la borne ${place.standNumber} avant de recommencer.` : null}</p>
       {children ?? <p className="bike-action-note">La vérification peut prendre jusqu’à 2 minutes.</p>}
       <div className="bike-action-buttons"><Button variant="ghost" onClick={onClose}>Fermer</Button><Button pending={checking} onClick={onVerify}>Vérifier</Button></div>
@@ -102,7 +102,7 @@ function Confirm({ action, place, failure, uncertain, onCancel, onClose, onConfi
     const sameBike = !onOther || !refusesBike(failure);
     return (
       <>
-        <p className="bike-action-question">{action === "book" ? "La réservation n’a pas abouti" : "Le déverrouillage n’a pas abouti"}</p>
+        <p key="refused" ref={focusIfLost} tabIndex={-1} className="bike-action-question">{action === "book" ? "La réservation n’a pas abouti" : "Le déverrouillage n’a pas abouti"}</p>
         <p className="form-error" role="alert">{failure.message ?? "Vélo’v n’a pas accepté la demande."}</p>
         {children}
         {sameBike ? <div className="bike-action-buttons"><Button variant="ghost" disabled={sending} onClick={onClose}>Fermer</Button><Button pending={sending || waiting} onClick={onConfirm}>Réessayer</Button></div>
@@ -112,7 +112,7 @@ function Confirm({ action, place, failure, uncertain, onCancel, onClose, onConfi
   }
   return (
     <>
-      <p className="bike-action-question">{action === "book" ? "Réserver ce vélo ?" : `Déverrouiller le vélo ${place.bikeNumber} ?`}</p>
+      <p key="ask" ref={focusIfLost} tabIndex={-1} className="bike-action-question">{action === "book" ? "Réserver ce vélo ?" : `Déverrouiller le vélo ${place.bikeNumber} ?`}</p>
       {action === "book" ? <p className="bike-action-note">Vous gardez ce vélo pendant {BOOKING_MINUTES} minutes en échange de {BOOKING_POINTS} points.</p>
         : <><p className="bike-action-place">{place.stationName} · Borne {place.standNumber}</p><p className="bike-action-note bike-action-warning">Vous aurez ensuite {RELEASE_SECONDS} secondes pour appuyer sur le bouton de la borne {place.standNumber} et retirer le vélo.</p></>}
       {far ? <p className="bike-action-far" role="alert"><WarningIcon size={16} weight="bold" aria-hidden="true"/>Vous semblez être à plus de {RELEASE_DISTANCE} m de la station. Si quelqu’un d’autre prend le vélo, le trajet vous sera facturé.</p> : null}
@@ -130,7 +130,7 @@ function SecondRideStop({ second, onClose }: { second: ReturnType<typeof useSeco
   const again = unsure ? "Vérifier" : failed ? "Réessayer" : null;
   return (
     <>
-      <p className="bike-action-question">{unsure ? "Vérifiez votre invitation" : "Vous avez déjà un trajet en cours"}</p>
+      <p ref={focusIfLost} tabIndex={-1} className="bike-action-question">{unsure ? "Vérifiez votre invitation" : "Vous avez déjà un trajet en cours"}</p>
       {unsure ? <p className="bike-action-note bike-action-warning" role="alert">{unsure.message ?? "Vélo’v n’a pas confirmé votre invitation."}</p>
         : failed ? <p className="form-error" role="alert">Vos invitations n’ont pas pu être lues.</p>
           : <p className="bike-action-note bike-action-warning">{pass?.kind === "short" ? `Il vous manque ${formatCountSans(pass.missing)}\u00a0${pass.missing > 1 ? "points" : "point"} pour prendre un second vélo.`

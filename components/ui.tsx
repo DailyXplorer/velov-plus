@@ -18,6 +18,10 @@ export function Button({ variant = "primary", pending = false, className = "", c
   );
 }
 
+export function focusIfLost(element: HTMLElement | null) {
+  if (element && (!document.activeElement || document.activeElement === document.body)) element.focus({ preventScroll: true });
+}
+
 export function TextButton({ children, onClick }: { children: ReactNode; onClick: () => void }) {
   return <button className="text-button" onClick={onClick}>{children}</button>;
 }

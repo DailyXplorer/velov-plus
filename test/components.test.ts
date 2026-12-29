@@ -371,6 +371,21 @@ test("an invitation is never bought again at another price than the one checked"
   assert.deepEqual(sentTo("/api/account/promocode"), [{ expectedCost: 80 }]);
 });
 
+test("the stars are chosen with the arrows, and the vote sent is the one shown", async () => {
+  answers["POST /api/trips/t-arrow/rate"] = () => Response.json({ rated: true });
+  shown = await render(h(BookingsContext.Provider, { value: context(), children: h(TripEndedSheet, { trip: ride("t-arrow"), onClose() {} }) }));
+  await settle(20);
+  const stars = [...document.querySelectorAll<HTMLElement>("[role=radio]")];
+  const checked = () => stars.map((star) => star.getAttribute("aria-checked") === "true").indexOf(true) + 1;
+  assert.deepEqual(stars.map((star) => star.tabIndex), [0, -1, -1, -1, -1]);
+  await press(stars[1]);
+  await act(() => { stars[1].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); });
+  assert.equal(checked(), 3);
+  assert.ok(document.activeElement === stars[2]);
+  await press("Envoyer", 20);
+  assert.deepEqual(calls.at(-1)!.body, { bikeNumber: 1234, ...starVote(3) });
+});
+
 function open() {
   answers["GET /api/stations"] ??= () => Response.json({ updatedAt: new Date().toISOString(), stations: [station] });
   answers["GET /api/bookings"] ??= () => Response.json([]);
@@ -497,3 +512,35 @@ test("a second tap on « Réessayer » never confirms the unlock that takes its 
   await press("Confirmer", 30);
   assert.equal(sentTo("/api/unlock").length, 0);
 });
+
+test("the list of bikes cannot be refreshed while it loads for the first time", async () => {
+  let release = () => {};
+  answers["GET /api/stations/2002/bikes"] = () => new Promise<Response>((resolve) => { release = () => resolve(Response.json([bike])); });
+  shown = await render(h(BookingsContext.Provider, { value: context(), children: h(StationBikes, { station, onClose() {} }) }));
+  assert.equal(button("Actualiser les vélos")!.disabled, true);
+  assert.match(firstMarkup(h(StationBikes, { station, onClose() {} })), /<button[^>]*disabled=""[^>]*aria-label="Actualiser les vélos"|<button[^>]*aria-label="Actualiser les vélos"[^>]*disabled=""/, "disabled from the very first render, or the dialog gives it the focus and loses it");
+  release();
+  await settle(20);
+  assert.equal(button("Actualiser les vélos")!.disabled, false);
+});
+
+test("a question that replaces the focused button takes the focus, and never steals it from anything else", async () => {
+  await secondBikeless();
+  const start = button("Réserver")!;
+  start.focus();
+  await press(start);
+  assert.ok(document.activeElement === document.querySelector(".bike-action-question"));
+  assert.match(document.activeElement!.textContent!, /Réserver ce vélo/);
+  await shown!.leave();
+  await secondBikeless();
+  const field = document.body.appendChild(document.createElement("input"));
+  field.focus();
+  await press("Réserver");
+  assert.ok(document.activeElement === field);
+  field.remove();
+});
+
+async function secondBikeless() {
+  shown = await render(h(BookingsContext.Provider, { value: context(), children: h(BikeActions, { place, onDone() {} }) }));
+  await settle(20);
+}

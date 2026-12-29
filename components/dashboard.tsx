@@ -9,7 +9,7 @@ import { toaster } from "@/lib/toast";
 import { NONE_OPEN, type StationFilter, answerLocation, chosenStation, matchesFilter, openedStation, pinMetric, pinnedStations, selectionUnder } from "@/lib/station-filter";
 import { countedTrips } from "@/lib/stats";
 import { nameMatches, searchStations } from "@/lib/station-search";
-import { Button, CardTag, CircleArrow, EmptyState, Eyebrow, FavoriteToggle, Ghost, LoadFailure, SectionHeading, SelectField, SelectSkeleton, TextButton } from "./ui";
+import { Button, CardTag, CircleArrow, EmptyState, Eyebrow, FavoriteToggle, Ghost, LoadFailure, SectionHeading, SelectField, SelectSkeleton, TextButton, focusIfLost } from "./ui";
 import { StationBikes } from "./station-bikes";
 import { topModal } from "./toast";
 import { TripSheet } from "./trip-sheet";
@@ -265,6 +265,13 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
   const latest = useRef({ resource, query, selected, filter, favorites });
   useEffect(() => { latest.current = { resource, query, selected, filter, favorites }; });
   const openings = useRef(0);
+  const landing = useRef(false);
+  const foot = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!landing.current) return;
+    landing.current = false;
+    focusIfLost(foot.current?.querySelector("h2") ?? null);
+  });
   const visible = useMemo(() => stations.filter((station) => matchesFilter(station, filter, favorites))
     .sort((left, right) => rank(left, right, favorites) || (position ? distanceTo(left, position) - distanceTo(right, position) : left.name.localeCompare(right.name, "fr"))),
   [stations, filter, position, favorites]);
@@ -301,6 +308,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
   }
 
   function openStation(id: string) {
+    landing.current = true;
     setQuery("");
     choose(id);
   }
@@ -345,7 +353,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
       </div>
       <div className="stations-explorer">
         {query && resource.kind === "ready" ? (
-          <div className="stations-list" role="list" aria-label="Résultats de recherche">
+          <div className="stations-list" role="group" aria-label="Résultats de recherche">
             {listed.map((station) => (
               <button className={`station-item ${chosen?.id === station.id ? "selected" : ""}`} key={station.id} onClick={() => openStation(station.id)}>
                 <div className="station-item-title"><strong>{station.name}{favorites.has(station.number) ? <StarIcon className="favorite-mark" size={14} weight="fill" aria-label="Favorite"/> : null}</strong><CaretRightIcon size={16} weight="light"/></div>
@@ -362,7 +370,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
           {!query && filter !== "all" && resource.kind === "ready" && !visible.some((station) => station.open) ? (
             <div className="filter-empty" role="status"><span>{NONE_OPEN}</span><TextButton onClick={() => changeFilter("all")}>Toutes les stations</TextButton></div>
           ) : null}
-          <div className="map-foot">
+          <div className="map-foot" ref={foot}>
             {query ? null : chosen && phone ? (
               <section className="station-sheet" aria-label={chosen.name}>
                 <div className="station-sheet-heading">
@@ -399,7 +407,7 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
 
 function StationTitle({ station, favorite, account, onPress, onFavorite }: { station: Station; favorite: boolean; onPress: () => void } & Pick<Favorites, "account" | "onFavorite">) {
   return (
-    <div className="station-title"><h2>{station.name}</h2>{!onFavorite ? null : account ? <FavoriteButton key={station.id} station={station} favorite={favorite} account={account} onPress={onPress} onChanged={onFavorite}/>
+    <div className="station-title"><h2 tabIndex={-1}>{station.name}</h2>{!onFavorite ? null : account ? <FavoriteButton key={station.id} station={station} favorite={favorite} account={account} onPress={onPress} onChanged={onFavorite}/>
       : <FavoriteToggle favorite={favorite} onClick={() => { onPress(); onFavorite(station.number, !favorite); }}/>}</div>
   );
 }
