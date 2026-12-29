@@ -408,7 +408,7 @@ function shortPlan(title: string) {
   return title.split(/\s[–-]\s/)[0].replace(/^V[ée]lo[’']v\s+/i, "") || title;
 }
 
-export function AccountPage({ data, onSaved }: { data: Dashboard; onSaved: () => void }) {
+export function AccountPage({ data, onSaved, onRenewal }: { data: Dashboard; onSaved: () => void; onRenewal: (value: boolean | null, allowed: boolean) => void }) {
   const subscription = data.subscription === "unavailable" ? null : data.subscription;
   return (
     <div className="page-content">
@@ -430,7 +430,7 @@ export function AccountPage({ data, onSaved }: { data: Dashboard; onSaved: () =>
           <h2>Abonnement</h2>
           <p className="subscription-name">{data.subscription === "unavailable" ? MISSING : subscription?.title ?? "Aucun abonnement"}</p>
           {subscription && (subscription.validUntil || !subscription.active) ? <p className="subscription-validity">{subscription.validUntil ? `Jusqu’au ${formatDate(subscription.validUntil, { day: "numeric", month: "long", year: "numeric" })}` : "Inactif"}</p> : null}
-          {subscription?.type === "LT" ? <AutoRenewal key={`${subscription.id}:${data.updatedAt}`} subscriptionId={subscription.id} account={data.profile.email} value={subscription.autoRenewal} allowed={subscription.autoRenewalAllowed} onSaved={onSaved}/> : null}
+          {subscription?.type === "LT" ? <AutoRenewal key={subscription.id} subscriptionId={subscription.id} account={data.profile.email} value={subscription.autoRenewal} allowed={subscription.autoRenewalAllowed} onChanged={onRenewal}/> : null}
           <Receipts receipts={data.receipts} account={data.profile.email}/>
           <a className="text-link" href={PLANS} target="_blank" rel="noreferrer">Gérer sur Vélo’v</a>
         </section>

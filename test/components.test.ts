@@ -119,6 +119,25 @@ test("changing the period while a bar shows its details never breaks the page", 
   assert.equal(document.querySelector(".chart-tip"), null);
 });
 
+function account(updatedAt: string, autoRenewal: boolean) {
+  return {
+    profile: { email: ACCOUNT, firstName: "Jean", lastName: "Dupont", favorites: [], locked: false, complete: true, address: null, addressComplement: null, zipCode: null, city: null, country: "FR", phoneNumber: null },
+    rewards: { balance: 0, total: 0, autoSpend: false, movements: [], rules: [] }, subscription: { id: "sub-1", title: "Plus 1 an", type: "LT", validUntil: null, active: true, autoRenewal, autoRenewalAllowed: true },
+    paymentValid: true, receipts: [], trips: [], ongoing: [], bookings: 0, updatedAt, warnings: []
+  };
+}
+
+test("the question about the automatic renewal survives a reload of the account, and closes once its answer changed", async () => {
+  const view = (at: string, value: boolean) => h(AccountPage, { data: account(at, value), onSaved() {}, onRenewal() {} });
+  shown = await render(view("2026-12-28T10:00:00Z", false));
+  await press("Renouvellement automatique");
+  assert.match(dialogs()[0].textContent!, /Activer le renouvellement/);
+  await shown.show(view("2026-12-28T10:01:00Z", false));
+  assert.match(dialogs()[0].textContent!, /Activer le renouvellement/);
+  await shown.show(view("2026-12-28T10:02:00Z", true));
+  assert.equal(dialogs().length, 0, "a question never turns into its opposite under the finger");
+});
+
 test("a booking that ran out no longer makes its bike the account’s own", async () => {
   answers["GET /api/stations/2002/bikes"] = () => Response.json([bike]);
   const view = (endsAt: number) => h(BookingsContext.Provider, { value: context({ bookings: [booking(new Date(Date.now() + endsAt).toISOString())] }), children: h(StationBikes, { station, onClose() {} }) });
@@ -211,4 +230,67 @@ test("an invitation that was not needed stays saved", async () => {
   await press("Confirmer", 30);
   assert.equal(sentTo("/api/unlock").length, 1);
   assert.deepEqual(kept(), ["SPARE"]);
+});
+
+function open() {
+  answers["GET /api/stations"] ??= () => Response.json({ updatedAt: new Date().toISOString(), stations: [station] });
+  answers["GET /api/bookings"] ??= () => Response.json([]);
+  answers["GET /api/trips/current"] ??= () => Response.json({ ongoing: [], latest: null, recent: [] });
+  return render(h(Companion, { start: "session" }));
+}
+
+test("a renewal Vélo’v accepted stays shown, even when an older reading arrives after it and the next one fails", async () => {
+  location.hash = "account";
+  let release = () => {};
+  const reads: (() => Response | Promise<Response>)[] = [
+    () => Response.json(account(new Date().toISOString(), false)),
+    () => new Promise<Response>((resolve) => { release = () => resolve(Response.json(account(new Date().toISOString(), false))); }),
+    () => Response.json({ error: "Indisponible", code: "unavailable" }, { status: 503 })
+  ];
+  answers["GET /api/dashboard"] = () => (reads.length > 1 ? reads.shift()! : reads[0])();
+  answers["PATCH /api/account/auto-renewal"] = () => Response.json({ ...outcome(), autoRenewal: true, autoRenewalAllowed: true, verified: true });
+  shown = await open();
+  await settle(50);
+  const toggle = () => document.querySelector(".renewal-setting [role=switch]")!.getAttribute("aria-checked");
+  await press("Actualiser mon compte");
+  await press("Renouvellement automatique");
+  await press("Confirmer", 20);
+  assert.equal(toggle(), "true");
+  release();
+  await settle(50);
+  assert.equal(toggle(), "true");
+  assert.equal(dialogs().length, 0);
+  location.hash = "";
+});
+
+test("the question about the renewal stays while it is sent, and a check hands over the value it found", async () => {
+  let release = () => {};
+  answers["PATCH /api/account/auto-renewal"] = () => new Promise<Response>((resolve) => { release = () => resolve(Response.json(outcome({ ok: false, httpStatus: 0, code: "network", message: "Vélo’v ne répond pas." }))); });
+  answers["GET /api/dashboard"] = () => Response.json(account("2026-12-28T10:03:00Z", true));
+  const changes: unknown[] = [];
+  const view = (value: boolean) => h(AccountPage, { data: account("2026-12-28T10:00:00Z", value), onSaved() {}, onRenewal: (...change: unknown[]) => { changes.push(change); } });
+  shown = await render(view(false));
+  await settle(20);
+  await press("Renouvellement automatique");
+  await press("Confirmer", 20);
+  await shown.show(view(true));
+  assert.equal(dialogs().length, 1, "a reading never hides an action being sent");
+  await shown.show(view(false));
+  release();
+  await settle(50);
+  if (button("Vérifier")) await press("Vérifier", 50);
+  assert.deepEqual(changes, [[true, true]]);
+  assert.equal(dialogs().length, 0);
+});
+
+test("an accepted renewal reads the account again", async () => {
+  location.hash = "account";
+  answers["GET /api/dashboard"] = () => Response.json(account(new Date().toISOString(), false));
+  answers["PATCH /api/account/auto-renewal"] = () => Response.json({ ...outcome(), autoRenewal: true, autoRenewalAllowed: true, verified: true });
+  shown = await open();
+  await settle(50);
+  await press("Renouvellement automatique");
+  await press("Confirmer", 50);
+  assert.deepEqual(calls.filter((call) => call.url === "/api/dashboard" || call.method === "PATCH").map((call) => call.method), ["GET", "PATCH", "GET"]);
+  location.hash = "";
 });

@@ -140,6 +140,10 @@ export function Companion({ start }: { start: StartMode }) {
     setState((current) => current.kind === "ready" ? { kind: "ready", data: change(current.data) } : current);
   }, [dashboard]);
   const setAutoSpend = useCallback((autoSpend: boolean) => patchData((data) => ({ ...data, rewards: { ...data.rewards, autoSpend } })), [patchData]);
+  const setRenewal = useCallback((autoRenewal: boolean | null, autoRenewalAllowed: boolean) => {
+    patchData((data) => data.subscription && data.subscription !== "unavailable" ? { ...data, subscription: { ...data.subscription, autoRenewal, autoRenewalAllowed } } : data);
+    void loadDashboard();
+  }, [patchData, loadDashboard]);
   const setFavorite = useCallback((number: number, favorite: boolean) => patchData((data) => {
     const others = data.profile.favorites.filter((item) => item !== number);
     return { ...data, profile: { ...data.profile, favorites: favorite ? [...others, number] : others } };
@@ -342,7 +346,7 @@ export function Companion({ start }: { start: StartMode }) {
                 {page === "trips" ? <TripsPage data={state.data}/>
                     : page === "stats" ? <StatsPage account={state.data.profile.email}/>
                     : page === "points" ? <PointsPage data={state.data} onAutoSpend={setAutoSpend} onChanged={() => { forgetStats(); void loadDashboard(); }}/>
-                      : page === "account" ? <AccountPage data={state.data} onSaved={() => void loadDashboard()}/> : null}
+                      : page === "account" ? <AccountPage data={state.data} onSaved={() => void loadDashboard()} onRenewal={setRenewal}/> : null}
               </>
             )}
           </main>

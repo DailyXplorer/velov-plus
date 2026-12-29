@@ -120,7 +120,7 @@ test("R2: the four settings write through the shared operation store and reopen 
   const renewal = source("components/auto-renewal.tsx");
   assert.match(renewal, /const operationKey = digest && subscriptionId \? `renewal:\$\{digest\}:\$\{subscriptionId\}` : null;/);
   assert.match(renewal, /await runOnce\(operations, operationKey, [\s\S]*?\{ keep: true, meta: \{ wanted: next \? 1 : 0 \} \}\);/);
-  assert.match(renewal, /const next = operation \? operation\.meta\.wanted === 1 : !actual;/);
+  assert.match(renewal, /const next = operation \? operation\.meta\.wanted === 1 : !value;/);
   assert.match(renewal, /const uncertain = operation\?\.status === "uncertain";/);
   assert.match(renewal, /await settleHeld\(operations, operationKey, /);
   assert.doesNotMatch(renewal, /setUncertain|\bsettle\(/);
