@@ -25,6 +25,7 @@ import { TripEndedSheet } from "./trip-sheet";
 import { useStations } from "./use-stations";
 import { operations, useAccountKey, useHeldBack, useSending } from "./operations";
 import { ACCOUNT_HEADER } from "@/lib/operations";
+import { countedTrips } from "@/lib/stats";
 
 const navigation = [
   { id: "overview", label: "Vue d’ensemble", mobile: "Accueil", icon: HouseIcon },
@@ -72,7 +73,7 @@ export function Companion({ start }: { start: StartMode }) {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [unlocking, setUnlocking] = useState<Booking | null>(null);
   const [ended, setEnded] = useState<Trip[]>([]);
-  const announce = useCallback((trip: Trip) => { if (!wasDismissed(browserStorage(), trip.id)) setEnded((trips) => trips.some((item) => item.id === trip.id) ? trips : [...trips, trip]); }, []);
+  const announce = useCallback((trip: Trip) => { if (countedTrips([trip]).length && !wasDismissed(browserStorage(), trip.id)) setEnded((trips) => trips.some((item) => item.id === trip.id) ? trips : [...trips, trip]); }, []);
   const [released, setReleased] = useState<Release | null>(null);
   const [standsAsked, setStandsAsked] = useState(0);
   const [stationWanted, setStationWanted] = useState<number | null>(null);
@@ -186,6 +187,7 @@ export function Companion({ start }: { start: StartMode }) {
     if (state.kind !== "ready") return;
     for (const late of lateEnds.current.shown(state.data.trips)) { forgetStats(); announce(late); }
     for (const trip of state.data.ongoing ?? []) if (!dockedTrips.current.has(trip.id)) watch.current?.follow(trip.id);
+    watch.current?.accountRead();
     if (greeted.current) return;
     const greeting = greetingOf(state.data, browserStorage());
     greeted.current = greeting.done;

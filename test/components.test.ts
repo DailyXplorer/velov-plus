@@ -378,6 +378,21 @@ function open() {
   return render(h(Companion, { start: "session" }));
 }
 
+test("the page announces the last ride, names the account in every later reading, and « Actualiser » reads it all again", async () => {
+  location.hash = "";
+  answers["GET /api/dashboard"] = () => Response.json({ ...account(new Date().toISOString(), false), trips: [ride("t-last")] });
+  shown = await open();
+  await settle(50);
+  assert.match(dialogs()[0].textContent!, /Trajet terminé/);
+  await press("Plus tard");
+  assert.equal(dialogs().length, 0);
+  const before = calls.length;
+  await press("Actualiser mon compte", 50);
+  const again = calls.slice(before);
+  for (const url of ["/api/dashboard", "/api/stations"]) assert.equal(again.filter((call) => call.url.startsWith(url)).length, 1, url);
+  assert.equal(again.find((call) => call.url === "/api/dashboard")!.account, digest);
+});
+
 test("a renewal Vélo’v accepted stays shown, even when an older reading arrives after it and the next one fails", async () => {
   location.hash = "account";
   let release = () => {};
@@ -432,6 +447,31 @@ test("an accepted renewal reads the account again", async () => {
   await press("Confirmer", 50);
   assert.deepEqual(calls.filter((call) => call.url === "/api/dashboard" || call.method === "PATCH").map((call) => call.method), ["GET", "PATCH", "GET"]);
   location.hash = "";
+});
+
+test("a cancelled ride leaves the banner without a « Trajet terminé » sheet", async () => {
+  location.hash = "";
+  const realNow = Date.now;
+  try {
+    for (const [status, sheets] of [["REVERSED", 0], ["FINISHED", 1]] as const) {
+      let later = 0;
+      Date.now = () => realNow() + later;
+      const id = `t-${status}`;
+      answers["GET /api/dashboard"] = () => Response.json({ ...account(new Date().toISOString(), false), ...(later ? { trips: [ride(id, { status })] } : { ongoing: [ride(id, { status: "STARTED", endedAt: null })] }) });
+      shown = await open();
+      await settle(50);
+      assert.match(pageText(), /Trajet en cours/);
+      for (const minutes of [3, 6]) {
+        later = minutes * 60_000;
+        await act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+        await settle(50);
+      }
+      assert.doesNotMatch(pageText(), /Trajet en cours/);
+      assert.equal(dialogs().length, sheets, status);
+      await shown.leave();
+      shown = null;
+    }
+  } finally { Date.now = realNow; }
 });
 
 test("a second tap on « Réessayer » never confirms the unlock that takes its place", async () => {
