@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { FAVORITES_KEY, guestCookie, readFavorites, safeStorage, saveFavorites, startMode, toggleFavorite } from "../lib/guest.ts";
+import { FAVORITES_KEY, changeFavorite, guestCookie, readFavorites, safeStorage, saveFavorites, startMode, toggleFavorite } from "../lib/guest.ts";
 import { dismissTrip, wasDismissed } from "../lib/trip-end.ts";
 import { createForgetter } from "../lib/forget.ts";
 
@@ -114,6 +114,16 @@ test("saved favourites read back", () => {
   const storage = memoryStorage();
   saveFavorites(storage, [2002, 10117]);
   assert.deepEqual(readFavorites(storage), [2002, 10117]);
+});
+
+test("a favourite added in another tab survives a change made in this one", () => {
+  const storage = memoryStorage();
+  const shown = readFavorites(storage);
+  changeFavorite(storage, shown, 2002, true);
+  assert.deepEqual(changeFavorite(storage, shown, 10117, true), [2002, 10117]);
+  assert.deepEqual(readFavorites(storage), [2002, 10117]);
+  assert.deepEqual(changeFavorite(storage, [2002, 10117], 2002, false), [10117]);
+  assert.deepEqual(changeFavorite(null, [2002], 10117, true), [2002, 10117], "without storage, the list on screen is kept");
 });
 
 test("toggling adds a station once and removes it", () => {

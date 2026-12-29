@@ -3,7 +3,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import { postBooking, postRelease, postVia, refusal } from "../lib/cyclocity.ts";
 import { postContactMail } from "../lib/contact-mail.ts";
 import { postPromoCode } from "../lib/promo.ts";
-import { isUncertain, networkFailure, noAnswer, routeFailure, technicalLine } from "../lib/outcome.ts";
+import { HISTORY_LAG, PROFILE_DIFFERS, isUncertain, networkFailure, noAnswer, routeFailure, settle, technicalLine } from "../lib/outcome.ts";
 import { beforeSend, errorResponse } from "../lib/session.ts";
 import { SessionRevoked, VelovError } from "../lib/auth-protocol.ts";
 import { readFileSync } from "node:fs";
@@ -120,4 +120,10 @@ test("the technical line names the state, the HTTP status, the code and the deta
   assert.equal(technicalLine(routeFailure(503, { error: "Le service est momentanément indisponible.", code: "unavailable" }, "")), "HTTP 503 · Code unavailable");
   assert.equal(technicalLine({ ok: false, httpStatus: 409, transactionState: null, code: null, message: null, detail: null }), "HTTP 409");
   assert.equal(technicalLine(networkFailure("Le serveur ne répond pas.", new DOMException("aborted", "TimeoutError"), 0, 40_000)), "HTTP aucune réponse · Code network · Délai dépassé après 40 s · TimeoutError");
+});
+
+test("coordinates that are neither the old ones nor the ones sent release the form with their own message", async () => {
+  const lost = noAnswer("Le serveur ne répond pas.");
+  assert.deepEqual(await settle(lost, async () => "different", 0, () => HISTORY_LAG + 1), { kind: "refused", outcome: { ...lost, message: PROFILE_DIFFERS } });
+  assert.equal((await settle(lost, async () => "different", 0, () => HISTORY_LAG - 1)).kind, "uncertain", "the change may still arrive");
 });

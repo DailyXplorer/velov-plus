@@ -23,14 +23,13 @@ test("an error after a refresh still hands the renewed tokens to the browser", (
   }
 });
 
-test("a Cyclocity 401 keeps the session cookies; only a refused refresh token clears them", () => {
+test("no refusal clears the session cookies: another request may have renewed them, and the browser forgets them once the session is over", () => {
   const downstream = errorResponse(new VelovError("expired", "Votre session doit être renouvelée."));
   assert.equal(downstream.status, 401);
   assert.equal(downstream.cookies.get("vv_refresh"), undefined);
   const revoked = errorResponse(new SessionRevoked());
   assert.equal(revoked.status, 401);
-  for (const name of ["vv_access", "vv_refresh", "vv_identity"]) assert.deepEqual([revoked.cookies.get(name)?.value, revoked.cookies.get(name)?.maxAge], ["", 0], name);
-  assert.equal(revoked.cookies.get("vv_device"), undefined);
+  assert.deepEqual(revoked.cookies.getAll(), []);
 });
 
 test("a refresh token without its own expiry makes browser-session cookies, not deleted ones", () => {
@@ -130,7 +129,7 @@ test("checking an uncertain bike action reads only the account that sent it", as
   }
   const verify = /async function verify\([\s\S]*?\n  \}/.exec(readFileSync("components/bike-actions.tsx", "utf8"))?.[0] ?? "";
   assert.match(verify, /accountJson\("\/api\/bookings", z\.array\(bookingSchema\), "", sender\)/);
-  assert.match(verify, /accountJson\("\/api\/trips\/current", tripCheckSchema, "", sender\)/);
+  assert.match(verify, /accountJson\("\/api\/trips\/current\?history=1", tripCheckSchema, "", sender\)/);
   assert.match(verify, /const sender = \{ \[ACCOUNT_HEADER\]: digest \}/);
 });
 
@@ -152,4 +151,12 @@ test("continuing as a guest and every expiry forget the session cookies", () => 
   assert.doesNotMatch(source, /Session expirée/);
   assert.equal(source.match(/kind: "signedOut", message: "Votre session a expiré/g)?.length, 1);
   assert.equal(source.match(/\bexpire\(\)/g)?.length, 2);
+});
+
+test("a token Vélo’v refuses while it still looks valid is dropped, so the second reading renews the session", () => {
+  const kept: Session = { ...renewed, renewed: null };
+  const refused = errorResponse(new VelovError("expired", "Votre session doit être renouvelée."), kept);
+  assert.equal(refused.status, 401);
+  assert.deepEqual(refused.cookies.getAll().map(({ name, value, maxAge }) => [name, value, maxAge]), [["vv_access", "", 0]], "the renewal token stays");
+  assert.deepEqual(errorResponse(new VelovError("unavailable", "Vélo’v ne répond pas."), kept).cookies.getAll(), []);
 });

@@ -70,6 +70,13 @@ test("picker excludes nonfull/closed stations, searches accents and sorts neares
   assert.deepEqual(fullStations(stations, "2", null).map((s) => s.number), [2]);
 });
 
+test("a full station is found with the words the Stations page accepts", () => {
+  const base: Station = { id: "3001", number: 3001, name: "Part-Dieu / Villette", address: "Boulevard Vivier Merle", lat: 0, lon: 1, mechanical: 4, electrical: 0, stands: 0, open: true };
+  const stations = [base, { ...base, number: 2001, name: "Bellecour" }];
+  for (const [query, number] of [["part dieu", 3001], ["villette part", 3001], ["Bellecour ", 2001], ["place bellecour", 2001]] as const) assert.deepEqual(fullStations(stations, query, null).map((s) => s.number), [number], query);
+  assert.deepEqual(fullStations(stations, " ", null).map((s) => s.number), [2001, 3001]);
+});
+
 
 test("via requires an explicit OK transaction state, not just HTTP success", async () => {
   for (const transactionState of ["NOK", "ABORT", "TIME_OUT", "PENDING", "UNKNOWN"]) {

@@ -1,12 +1,12 @@
 "use client";
 
-import { type ReactNode, createContext, useContext, useEffect, useState } from "react";
+import { type ReactNode, createContext, useContext, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { BicycleIcon, ClockIcon, type Icon, LetterCirclePIcon, LockOpenIcon, TimerIcon, WarningIcon, XIcon } from "./icons";
 import { BOOKING_MINUTES, BOOKING_POINTS, RELEASE_DISTANCE, RELEASE_SECONDS, type Booking, type Outcome, type Trip, bookingSchema, formatCountSans, formatDate } from "@/lib/models";
 import { haversine } from "@/lib/geo";
-import { MAX_BIKES, UNVERIFIED, isUncertain, refusesBike } from "@/lib/outcome";
-import { type Ride, bookingCheck, pollUnlock, releaseUntil, rideAfter, rideMessage, sendBikeAction, unlockCheck } from "@/lib/bike-action";
+import { MAX_BIKES, SESSION_RENEWED, UNVERIFIED, isUncertain, refusesBike } from "@/lib/outcome";
+import { type Ride, pollUnlock, readBookingCheck, releaseUntil, rideAfter, rideMessage, sendBikeAction, unlockCheck, warnsOfDistance } from "@/lib/bike-action";
 import { tripCheckSchema } from "@/lib/trip-end";
 import { ACCOUNT_HEADER, blockedMessage, runOnce, settleHeld } from "@/lib/operations";
 import { sessionGate } from "@/lib/session-gate";
@@ -19,7 +19,7 @@ import { Button, Ghost, Modal } from "./ui";
 
 export type Place = { stationNumber: number; stationName: string; standNumber: number; bikeNumber: number; lat: number | null; lon: number | null };
 export type Release = { place: Place; until: string };
-export const BookingsContext = createContext<{ bookings: Booking[]; changed: () => void; unlocked: (tripId: string | null, bikeNumber: number, sentAt?: number) => void; released: (release: Release) => void; expired: () => void; email: string | null; riding: boolean; spent: () => void } | null>(null);
+export const BookingsContext = createContext<{ bookings: Booking[]; changed: () => void; unlocked: (tripId: string | null, bikeNumber: number, sentAt?: number) => void; released: (release: Release) => void; recheck: () => Promise<unknown>; email: string | null; riding: boolean; spent: () => void } | null>(null);
 export const SignInContext = createContext<(() => void) | null>(null);
 
 type Action = "book" | "unlock";
@@ -87,13 +87,13 @@ function useKnownDistance(place: Place) {
   return distance;
 }
 
-function Confirm({ action, place, failure, onCancel, onClose, onConfirm, onVerify, onOther, sending, waiting, checking, children }: { action: Action; place: Place; failure: Outcome | null; onCancel: () => void; onClose: () => void; onConfirm: () => void; onVerify: () => void; onOther?: () => void; sending: boolean; waiting: boolean; checking: boolean; children: ReactNode }) {
+function Confirm({ action, place, failure, uncertain, onCancel, onClose, onConfirm, onVerify, onOther, sending, waiting, checking, children }: { action: Action; place: Place; failure: Outcome | null; uncertain: boolean; onCancel: () => void; onClose: () => void; onConfirm: () => void; onVerify: () => void; onOther?: () => void; sending: boolean; waiting: boolean; checking: boolean; children: ReactNode }) {
   const distance = useKnownDistance(place);
-  const far = distance != null && distance > RELEASE_DISTANCE;
-  if (failure && isUncertain(failure)) return (
+  const far = warnsOfDistance(action, distance);
+  if (failure && uncertain) return (
     <>
       <p className="bike-action-question">{action === "book" ? "Vérifiez votre réservation" : "Vérifiez le déverrouillage"}</p>
-      <p className="bike-action-note bike-action-warning" role="alert">{failure.message ?? "Vélo’v n’a pas répondu."}{action === "unlock" ? ` Regardez si le vélo est libéré à la borne ${place.standNumber} avant de recommencer.` : null}</p>
+      <p className="bike-action-note bike-action-warning" role="alert">{failure.message ?? "Vélo’v ne répond pas."}{action === "unlock" ? ` Regardez si le vélo est libéré à la borne ${place.standNumber} avant de recommencer.` : null}</p>
       {children ?? <p className="bike-action-note">La vérification peut prendre jusqu’à 2 minutes.</p>}
       <div className="bike-action-buttons"><Button variant="ghost" onClick={onClose}>Fermer</Button><Button pending={checking} onClick={onVerify}>Vérifier</Button></div>
     </>
@@ -114,8 +114,8 @@ function Confirm({ action, place, failure, onCancel, onClose, onConfirm, onVerif
     <>
       <p className="bike-action-question">{action === "book" ? "Réserver ce vélo ?" : `Déverrouiller le vélo ${place.bikeNumber} ?`}</p>
       {action === "book" ? <p className="bike-action-note">Vous gardez ce vélo pendant {BOOKING_MINUTES} minutes en échange de {BOOKING_POINTS} points.</p>
-        : <><p className="bike-action-place">{place.stationName} · Borne {place.standNumber}</p><p className="bike-action-note bike-action-warning">Vous aurez ensuite {RELEASE_SECONDS} secondes pour appuyer sur le bouton de la borne et retirer le vélo.</p></>}
-      {action === "unlock" && far ? <p className="bike-action-far" role="alert"><WarningIcon size={16} weight="bold" aria-hidden="true"/>Vous semblez être à plus de {RELEASE_DISTANCE} m de la station. Si quelqu’un d’autre prend le vélo, le trajet vous sera facturé.</p> : null}
+        : <><p className="bike-action-place">{place.stationName} · Borne {place.standNumber}</p><p className="bike-action-note bike-action-warning">Vous aurez ensuite {RELEASE_SECONDS} secondes pour appuyer sur le bouton de la borne {place.standNumber} et retirer le vélo.</p></>}
+      {far ? <p className="bike-action-far" role="alert"><WarningIcon size={16} weight="bold" aria-hidden="true"/>Vous semblez être à plus de {RELEASE_DISTANCE} m de la station. Si quelqu’un d’autre prend le vélo, le trajet vous sera facturé.</p> : null}
       {children}
       <div className="bike-action-buttons">
         <Button variant="ghost" disabled={sending} onClick={onCancel}>Annuler</Button>
@@ -176,7 +176,10 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
   }, [pollId, pollAt]);
   const step: Step = held ? { kind: held.operation.status === "sending" ? "sending" : "confirm", action: held.action } : chosen;
   const failure = held ? held.operation.outcome : refused;
-  const second = useSecondRide({ digest, wanted: wantsUnlock && held?.operation.status !== "uncertain" && (account?.riding === true || maxed), onSpent: () => account?.spent(), onExpired: () => account?.expired() });
+  const uncertainId = held?.operation.status === "uncertain" ? held.operation.id : null;
+  const settledAt = useRef(0);
+  useEffect(() => uncertainId ? () => { settledAt.current = Date.now(); } : undefined, [uncertainId]);
+  const second = useSecondRide({ digest, wanted: wantsUnlock && held?.operation.status !== "uncertain" && (account?.riding === true || maxed), onSpent: () => account?.spent(), recheck: async () => account?.recheck() });
   const { pass } = second;
   const stopped = !held && !failure && !second.working && (second.failed || second.unsure !== null || pass !== null && !canConfirm(pass));
 
@@ -184,7 +187,7 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
 
   function finished(action: Action, { left, tripId }: Ride, sentAt: number | null) {
     account?.changed();
-    if (action === "book") toaster.confirm(`Le vélo ${place.bikeNumber} vous est réservé pendant ${BOOKING_MINUTES}\u00a0minutes à la borne ${place.standNumber}.`);
+    if (action === "book") toaster.confirm(`Le vélo ${place.bikeNumber} vous est réservé${sentAt === null ? "" : ` pendant ${BOOKING_MINUTES}\u00a0minutes`} à la borne ${place.standNumber}.`);
     else {
       account?.unlocked(tripId, place.bikeNumber, sentAt ?? undefined);
       const until = sentAt === null ? null : releaseUntil(sentAt, left);
@@ -195,6 +198,7 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
   }
 
   async function send(action: Action) {
+    if (Date.now() - settledAt.current < SETTLED_PAUSE) return;
     setFailure(null);
     setNotice(null);
     const key = keyOf(action);
@@ -202,12 +206,13 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
     const stamp = sessionGate.stamp();
     if (action === "unlock" && second.failed) { void second.load(); return; }
     const invited = action === "unlock" && pass !== null;
+    if (invited && !canConfirm(pass)) return;
     if (invited) {
       const prepared = await second.prepare(pass);
       if (!stamp.live()) return;
       if (!prepared.ready) {
         setNotice(prepared.notice);
-        if (prepared.failure && !isUncertain(prepared.failure)) setFailure(prepared.failure);
+        if (prepared.failure && !isUncertain(prepared.failure)) { setFailure(prepared.failure); void second.load(); }
         return;
       }
     }
@@ -215,15 +220,16 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
     let ride: Ride = { left: false, tripId: null };
     const outcome = await runOnce(operations, key, () => sendBikeAction(action, { ...place, account: account?.email ?? null, second: invited }), {
       keep: true, meta: { stationNumber: place.stationNumber, standNumber: place.standNumber, bikeNumber: place.bikeNumber, sentAt },
-      confirmed: async (answer) => { if (action === "unlock") ride = await rideAfter("ongoing" in answer ? answer.ongoing ?? null : null, place.bikeNumber, sentAt, () => accountJson("/api/trips/current", tripCheckSchema, "", { [ACCOUNT_HEADER]: digest })); }
+      confirmed: async (answer) => { if (action === "unlock") ride = await rideAfter("ongoing" in answer ? answer.ongoing ?? null : null, place.bikeNumber, sentAt, () => accountJson("/api/trips/current?history=1", tripCheckSchema, "", { [ACCOUNT_HEADER]: digest })); }
     });
     if (!stamp.live()) return;
     if (typeof outcome === "string") { setNotice(blockedMessage(outcome, operations.get(key) !== null)); return; }
-    if (outcome.httpStatus === 401) { account?.expired(); return; }
+    if (outcome.httpStatus === 401) { setStep({ kind: "sending", action }); await account?.recheck(); }
+    if (!stamp.live()) return;
     if (outcome.ok) { finished(action, ride, sentAt); return; }
     setStep({ kind: "confirm", action });
     if (action === "unlock" && outcome.code === MAX_BIKES && !invited && !maxed) { setMaxed(true); if (account?.riding) void second.load(); return; }
-    setFailure(outcome);
+    setFailure(outcome.code === "expired" ? { ...outcome, message: SESSION_RENEWED } : outcome);
     if (invited) void second.load();
     if (action === "book" && isUncertain(outcome)) account?.changed();
     if (action === "unlock" && isUncertain(outcome)) account?.unlocked(null, place.bikeNumber, sentAt);
@@ -239,8 +245,10 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
     setNotice(null);
     const settled = await settleHeld(operations, key, async (held) => {
       const bikeNumber = Number(held.meta.bikeNumber ?? place.bikeNumber);
-      if (action === "book") return bookingCheck(await accountJson("/api/bookings", z.array(bookingSchema), "", sender), bikeNumber);
-      const found = unlockCheck(await accountJson("/api/trips/current", tripCheckSchema, "", sender), bikeNumber, Number(held.meta.sentAt ?? held.at));
+      const sentAt = Number(held.meta.sentAt ?? held.at);
+      const trips = () => accountJson("/api/trips/current?history=1", tripCheckSchema, "", sender);
+      if (action === "book") return readBookingCheck(bikeNumber, sentAt, () => accountJson("/api/bookings", z.array(bookingSchema), "", sender), trips);
+      const found = unlockCheck(await trips(), bikeNumber, sentAt);
       tripId = found.tripId;
       return found.check;
     });
@@ -265,9 +273,9 @@ export function BikeActions({ place, booking = null, initial, dialog = false, on
           </div>
         </>
       ) : stopped ? <SecondRideStop second={second} onClose={onDone}/> : (
-        <Confirm action={step.action} place={place} failure={failure} sending={step.kind === "sending" || second.working} waiting={second.loading} checking={checking} onVerify={() => void verify(step.action)} onOther={onOther} onCancel={() => { setFailure(null); setNotice(null); setStep({ kind: "start" }); }} onClose={onDone} onConfirm={() => void send(step.action)}>
+        <Confirm action={step.action} place={place} failure={failure} uncertain={held?.operation.status === "uncertain"} sending={step.kind === "sending" || second.working} waiting={second.loading} checking={checking} onVerify={() => void verify(step.action)} onOther={onOther} onCancel={() => { setFailure(null); setNotice(null); setStep({ kind: "start" }); }} onClose={onDone} onConfirm={() => void send(step.action)}>
           {notice ? <p className="form-error" role="alert">{notice}</p> : !failure && second.loading ? <p className="bike-action-note"><Ghost>Vous avez déjà un trajet en cours : ce vélo utilisera votre invitation.</Ghost></p>
-            : !failure && pass ? <p className="bike-action-note bike-action-warning">{passNote(pass)}</p> : null}
+            : pass && canConfirm(pass) && !second.loading ? <p className="bike-action-note bike-action-warning">{passNote(pass)}</p> : null}
         </Confirm>
       )}
     </section>
@@ -306,6 +314,7 @@ export function UnlockModal({ booking, onClose, onOther }: { booking: Booking; o
 }
 
 const RING = 2 * Math.PI * 54;
+const SETTLED_PAUSE = 800;
 
 export function ReleaseSheet({ release: { place, until }, riding, onClose }: { release: Release; riding: boolean; onClose: () => void }) {
   const left = useSecondsLeft(until) ?? 0;

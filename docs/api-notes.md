@@ -5,7 +5,8 @@ Facts about the Cyclocity API that Vélo’v+ relies on and that the [community 
 ## Behaviour
 
 - Release takes two steps (owner-confirmed): after `transactionState: OK` the bike stays locked; the user presses the physical button on the dock within about 60 s, then pulls the bike.
-- Renewed tokens are written even on error responses; cookies are cleared only when Keycloak rejects the refresh token itself.
+- Renewed tokens are written even on error responses, including when Vélo’v’s public keys cannot be read right after the renewal.
+- No route clears the renewal token on a 401. When Vélo’v refuses an access token that still looks valid, `errorResponse` drops only `vv_access`, so the second read renews the session. Each function instance renews on its own, so two parallel reads can spend the same refresh token: the one that loses must not erase the cookies the other one just wrote. The browser waits for the account reads and actions in flight, then reads once more (`lib/second-read.ts`, reads only); a second 401 ends the session, and `POST /api/auth/forget` clears the cookies.
 - A downstream 401 can be a stale app token: renew it and retry once, for reads only. A bare 401 on a write (release, booking, rating, favourite, account change) may come from the gateway after the request reached Vélo’v, so it stays the raw uncertain outcome, never a certain « session expirée » refusal; the bike sheet then signs out with the expired message and keeps the uncertain entry.
 - Only the token, `accountId` and profile reads are fatal for the dashboard; the other reads degrade to warnings.
 - Bike dates (`createdAt`, `lastTripDateTime`, `lastRevisionDateTime`, `lastControlDateTime`, `nextReview`) are UTC without a zone: append `Z`.

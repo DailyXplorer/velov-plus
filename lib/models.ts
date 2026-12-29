@@ -25,7 +25,7 @@ export const subscriptionSchema = z.object({
 export const receiptSchema = z.object({ subscriptionId: z.string(), periodId: z.string(), title: z.string(), start: z.string().nullable(), end: z.string().nullable() });
 export const dashboardSchema = z.object({
   profile: profileSchema,
-  rewards: z.object({ balance: z.number().nullable(), total: z.number().nullable(), autoSpend: z.boolean().nullable(), movements: z.array(rewardMovementSchema), rules: z.array(z.object({ name: z.string(), label: z.string(), points: z.number(), kind: z.enum(["earn", "spend"]) })) }),
+  rewards: z.object({ balance: z.number().nullable(), total: z.number().nullable(), autoSpend: z.boolean().nullable(), movements: z.array(rewardMovementSchema).nullable(), rules: z.array(z.object({ name: z.string(), label: z.string(), points: z.number(), kind: z.enum(["earn", "spend"]) })) }),
   subscription: z.union([subscriptionSchema, z.literal("unavailable")]).nullable(), paymentValid: z.boolean().nullable(),
   receipts: z.array(receiptSchema).nullable(),
   trips: z.array(tripSchema).nullable(), ongoing: z.array(tripSchema).nullable(), bookings: z.number().nullable(),
@@ -182,7 +182,7 @@ export const profileBodySchema = z.object({
 export type ProfileBody = z.infer<typeof profileBodySchema>;
 
 export function normalizePhone(raw: string, country: string | null) {
-  const compact = raw.replace(/[\s.()-]/g, "");
+  const compact = raw.replace(/^(\s*(?:\+|00)[\d\s.-]*)\(0\)/, "$1").replace(/[\s.()-]/g, "");
   if (compact.startsWith("00")) return `+${compact.slice(2)}`;
   if (country === "FR" && /^0[1-9]\d{8}$/.test(compact)) return `+33${compact.slice(1)}`;
   return compact;

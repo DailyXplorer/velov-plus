@@ -111,7 +111,7 @@ function longestStreak(days: string[]) {
 export function periodStats(period: Period, { trips: history, coords, movements, now }: StatsInput): PeriodStats {
   const today = parisTime(now);
   const unit = period === "30d" ? "day" : "month";
-  const located = history.filter((trip) => trip.status !== "REVERSED").map((trip) => ({ trip, at: trip.startedAt ? parisTime(trip.startedAt) : null }));
+  const located = countedTrips(history).map((trip) => ({ trip, at: trip.startedAt ? parisTime(trip.startedAt) : null }));
   const firstMonth = located.reduce<string>((first, { at }) => at && at.month < first ? at.month : first, today.month);
   const start = period === "30d" ? shiftDay(today.day, -29) : period === "12m" ? shiftMonth(today.month, -11) : firstMonth;
   const keyOf = (at: ReturnType<typeof parisTime>) => unit === "day" ? at.day : at.month;
@@ -180,12 +180,18 @@ export function statsTtl(stats: Stats) {
   return stats.complete ? COMPLETE_TTL : PARTIAL_TTL;
 }
 
+export function countedTrips(trips: Trip[]): Trip[] {
+  return trips.filter((trip) => trip.status !== "REVERSED");
+}
+
 export function createStatsCache(now: () => number = Date.now) {
   let entry: { account: string; stats: Stats; expiresAt: number } | null = null;
   let revision = 0;
+  let forgottenAt = 0;
   const listeners = new Set<() => void>();
   return {
     revision: () => revision,
+    path: () => forgottenAt ? `/api/stats?after=${forgottenAt}` : "/api/stats",
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
@@ -193,6 +199,7 @@ export function createStatsCache(now: () => number = Date.now) {
     invalidate() {
       entry = null;
       revision += 1;
+      forgottenAt = now();
       for (const listener of listeners) listener();
     },
     get(account: string) {

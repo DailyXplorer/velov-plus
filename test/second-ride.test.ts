@@ -85,6 +85,25 @@ test("only a second bike asks the server for another plan", async () => {
   }
 });
 
+test("after a refusal the screen says what the next try would use, and a pass that cannot be used sends nothing", () => {
+  const actions = readFileSync("components/bike-actions.tsx", "utf8");
+  assert.match(actions, /: pass && canConfirm\(pass\) && !second\.loading \? <p className="bike-action-note bike-action-warning">\{passNote\(pass\)\}<\/p> : null\}/, "the points or the invitation are announced next to the error too");
+  assert.match(actions, /if \(invited && !canConfirm\(pass\)\) return;\n\s+if \(invited\) \{\n\s+const prepared = await second\.prepare\(pass\);/);
+  assert.match(actions, /setFailure\(prepared\.failure\); void second\.load\(\);/, "the price and the invitations are read again");
+});
+
+test("a click on « Vérifier » that lands as the check settles never sends a new unlock", () => {
+  const actions = readFileSync("components/bike-actions.tsx", "utf8");
+  assert.match(actions, /useEffect\(\(\) => uncertainId \? \(\) => \{ settledAt\.current = Date\.now\(\); \} : undefined, \[uncertainId\]\);/);
+  assert.match(actions, /async function send\(action: Action\) \{\n\s+if \(Date\.now\(\) - settledAt\.current < SETTLED_PAUSE\) return;/);
+});
+
+test("a session renewed while the invitation is read or used leaves a way to try again", () => {
+  const ride = readFileSync("components/second-ride.ts", "utf8");
+  assert.match(ride, /if \(live\(\) && error instanceof ApiError && error\.status === 401\) await recheck\(\);\n\s+if \(!live\(\)\) return;\n\s+setStatus\(null\);\n\s+setFailed\(true\);/);
+  assert.match(ride, /if \(failure\?\.httpStatus === 401\) await recheck\(\);\n\s+if \(!live\(\)\) return stopped;/);
+});
+
 test("the unlock goes: invitation first, release only once it is ready, one bike release at most", () => {
   const bike = readFileSync("components/bike-actions.tsx", "utf8");
   const send = /async function send\(action: Action\) \{[\s\S]*?\n  \}/.exec(bike)![0];

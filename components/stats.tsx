@@ -4,9 +4,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { BicycleIcon, CaretRightIcon, ClockIcon, CoinsIcon, type Icon, LeafIcon, RouteIcon, StarFourIcon } from "./icons";
 import { CardTag, EmptyState, Ghost, LoadFailure, SelectField, SelectSkeleton } from "./ui";
 import { BikeDrawer } from "./station-bikes";
-import { accountJson, loadError } from "./get-json";
+import { ApiError, accountJson, loadError } from "./get-json";
 import { type LoadError, capitalize, formatCountSans, formatDate, formatPrice } from "@/lib/models";
+import { ACCOUNT_HEADER, accountDigest } from "@/lib/operations";
 import { type Period, type PeriodStats, type Stats, createStatsCache, statsSchema } from "@/lib/stats";
+import { REFRESH_FAILED, toaster } from "@/lib/toast";
 
 const unavailable = "Vos statistiques sont momentanément indisponibles.";
 const periods: { value: Period; label: string }[] = [
@@ -33,29 +35,38 @@ export const forgetStats = () => cache.invalidate();
 export const dropStats = () => cache.clear();
 
 export function StatsPage({ account }: { account: string }) {
-  const [state, setState] = useState<{ kind: "loading" } | { kind: "ready"; stats: Stats } | ({ kind: "error" } & LoadError)>(() => {
+  const [read, setRead] = useState<{ account: string; stats: Stats } | null>(() => {
     const stats = cache.get(account);
-    return stats ? { kind: "ready", stats } : { kind: "loading" };
+    return stats && { account, stats };
   });
+  const [failure, setFailure] = useState<LoadError | null>(null);
+  const stats = read?.account === account ? read.stats : null;
+  const shown = useRef(false);
+  useEffect(() => {
+    shown.current = stats !== null;
+    return () => { shown.current = false; };
+  }, [stats]);
   const revision = useSyncExternalStore(cache.subscribe, cache.revision, () => 0);
   const load = useCallback(async () => {
     const at = cache.revision();
-    setState({ kind: "loading" });
+    setFailure(null);
     try {
-      const stats = await accountJson("/api/stats", statsSchema, unavailable);
+      const stats = await accountJson(cache.path(), statsSchema, unavailable, { [ACCOUNT_HEADER]: await accountDigest(account) });
       if (at !== cache.revision()) return;
       if (stats.complete) cache.set(account, stats); else cache.clear();
-      setState({ kind: "ready", stats });
+      setRead({ account, stats });
     } catch (error) {
       if (at !== cache.revision()) return;
-      setState({ kind: "error", ...loadError(error, unavailable) });
+      const failed = loadError(error, unavailable);
+      if (!shown.current) setFailure(failed);
+      else toaster.show(error instanceof ApiError && (error.status === 401 || error.code === "local.account.changed") ? failed.message : REFRESH_FAILED);
     }
   }, [account]);
   useEffect(() => { if (!cache.get(account)) void load(); }, [account, load, revision]);
 
-  if (state.kind === "loading") return <StatsSkeleton/>;
-  if (state.kind === "error") return <LoadFailure failure={state} layout="page" onRetry={() => void load()}/>;
-  return <StatsView stats={state.stats}/>;
+  if (stats) return <StatsView stats={stats}/>;
+  if (failure) return <LoadFailure failure={failure} layout="page" onRetry={() => void load()}/>;
+  return <StatsSkeleton/>;
 }
 
 export function StatsView({ stats }: { stats: Stats }) {
@@ -413,9 +424,9 @@ function Records({ data }: { data: PeriodStats }) {
       <div><dt>Plus long trajet</dt><dd>{longestMinutes != null ? hours(longestMinutes, figure) : "—"}</dd></div>
       <div><dt>Jour record</dt><dd>{busiestDayTrips ? plural(busiestDayTrips, "trajet", figure) : "—"}</dd></div>
       <div><dt>Série</dt><dd>{streakDays ? plural(streakDays, "jour", figure) : "—"}</dd></div>
-      <div><dt>Vélo favori</dt><dd>{bike ? <button className="stat-bike" onClick={() => setBikeOpen(true)} aria-label={`Voir la fiche du vélo ${bike}`}>N° {bike}<CaretRightIcon size={16} weight="light" aria-hidden="true"/></button> : "—"}</dd></div>
+      <div><dt>Vélo favori</dt><dd>{bike ? <button className="stat-bike" onClick={() => setBikeOpen(true)} aria-label={`N° ${bike}, voir la fiche du vélo`}>N° {bike}<CaretRightIcon size={16} weight="light" aria-hidden="true"/></button> : "—"}</dd></div>
     </dl>
-    {bikeOpen && bike ? <BikeDrawer number={bike} onClose={() => setBikeOpen(false)}/> : null}
+    {bikeOpen && bike ? <BikeDrawer number={bike} backLabel="Retour aux statistiques" onClose={() => setBikeOpen(false)}/> : null}
     </>
   );
 }

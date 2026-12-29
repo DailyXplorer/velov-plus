@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { type Outcome, type RateBody, type Trip, canRate, outcomeSchema, tripSchema } from "./models.ts";
 import { HISTORY_LAG, networkFailure, routeFailure } from "./outcome.ts";
-import { START_SLACK } from "./bike-action.ts";
+import { riddenSince } from "./bike-action.ts";
 import { ACCOUNT_HEADER } from "./operations.ts";
 
 export type Stars = 1 | 2 | 3 | 4 | 5;
@@ -62,11 +62,21 @@ export function greetingOf(data: { trips: Trip[] | null; ongoing: Trip[] | null 
   return { done: true, trip: tripToGreet(data.trips, storage, now) };
 }
 
-export const tripCheckSchema = z.object({ ongoing: z.array(tripSchema).nullable(), latest: tripSchema.nullable() });
+export const RECENT_TRIPS = 20;
+export const tripCheckSchema = z.object({ ongoing: z.array(tripSchema).nullable(), latest: tripSchema.nullable(), recent: z.array(tripSchema).optional() });
 export type TripCheck = z.infer<typeof tripCheckSchema>;
 
 export function sameTrips(left: Trip[] | null, right: Trip[]): boolean {
   return left !== null && left.length === right.length && right.every((trip) => left.some((known) => known.id === trip.id));
+}
+
+export function createLateEnds() {
+  const waiting = new Set<string>();
+  return {
+    wait(tripId: string) { waiting.add(tripId); },
+    shown(trips: Trip[] | null): Trip[] { return (trips ?? []).filter((trip) => waiting.delete(trip.id)); },
+    clear() { waiting.clear(); }
+  };
 }
 
 export const WATCH_INTERVAL = 20_000;
@@ -87,7 +97,7 @@ export type DockWatchDeps = {
 type Unlock = { bikeNumber: number | null; since: number; asked: number };
 
 function endedSince(unlock: Unlock, trip: Trip): boolean {
-  return unlock.bikeNumber !== null && trip.bikeNumber === unlock.bikeNumber && trip.startedAt !== null && Date.parse(trip.startedAt) >= unlock.since - START_SLACK;
+  return unlock.bikeNumber !== null && riddenSince(trip, unlock.bikeNumber, unlock.since);
 }
 
 export function createDockWatch({ check, docked, listed, visible, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }: DockWatchDeps) {
@@ -100,13 +110,19 @@ export function createDockWatch({ check, docked, listed, visible, now = Date.now
   let generation = 0;
   let interval = WATCH_INTERVAL;
   let nextCheckAt: number | null = null;
+  let resting = false;
 
   const active = () => rides.size > 0 || unlock !== null;
   function cancel() {
     if (timer !== null) clearTimer(timer);
     timer = null;
   }
+  function restart() {
+    startedAt = now();
+    resting = false;
+  }
   function stop() {
+    resting = false;
     rides = new Map();
     unlock = null;
     generation += 1;
@@ -116,7 +132,7 @@ export function createDockWatch({ check, docked, listed, visible, now = Date.now
   }
   function schedule(delay = interval) {
     cancel();
-    if (!active()) return;
+    if (!active() || resting) return;
     nextCheckAt = now() + delay;
     if (!inFlight) timer = setTimer(() => void tick(), delay);
   }
@@ -124,7 +140,7 @@ export function createDockWatch({ check, docked, listed, visible, now = Date.now
   async function tick() {
     timer = null;
     if (!active() || inFlight || !visible()) return;
-    if (now() - startedAt >= WATCH_CAP) return stop();
+    if (now() - startedAt >= WATCH_CAP) { resting = true; return; }
     const sent = generation;
     inFlight = true;
     let answer: TripCheck | null = null;
@@ -158,10 +174,11 @@ export function createDockWatch({ check, docked, listed, visible, now = Date.now
       const fresh = tripId !== null && !rides.has(tripId) && !announced.has(tripId);
       const unlocked = tripId === null || bikeNumber !== null;
       if (!fresh && !unlocked) {
+        if (resting) restart();
         if (timer === null && !inFlight) schedule();
         return;
       }
-      if (unlocked || !active()) startedAt = now();
+      if (unlocked || resting || !active()) restart();
       if (fresh) rides = new Map(rides).set(tripId, null);
       if (unlocked) unlock = { bikeNumber, since: unlock?.bikeNumber === bikeNumber ? unlock.since : sentAt, asked: now() };
       generation += 1;
@@ -169,6 +186,7 @@ export function createDockWatch({ check, docked, listed, visible, now = Date.now
       schedule(tripId !== null && bikeNumber !== null ? 0 : interval);
     },
     visibilityChanged() {
+      if (visible()) restart();
       if (!active() || inFlight) return;
       cancel();
       if (!visible()) return;
@@ -176,6 +194,6 @@ export function createDockWatch({ check, docked, listed, visible, now = Date.now
       if (wait > 0) schedule(wait); else void tick();
     },
     stop,
-    get active() { return active(); }
+    get active() { return active() && !resting; }
   };
 }

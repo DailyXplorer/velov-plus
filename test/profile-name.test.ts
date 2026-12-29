@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { patchProfile } from "../lib/cyclocity.ts";
 import { type Dashboard, formatName, profileBodySchema } from "../lib/models.ts";
-import { changesOf, draftOf } from "../lib/profile-draft.ts";
+import { changesOf, draftOf, dropSent, rebaseDraft } from "../lib/profile-draft.ts";
 
 const auth = { accountId: "acc-1", token: "client", identity: "user" };
 const profile: Dashboard["profile"] = {
@@ -32,6 +32,9 @@ test("a first or last name is trimmed, its inner spaces collapsed, and limited t
 
 test("the form sends only the fields that changed, and nothing when nothing changed", () => {
   assert.equal(changesOf(profile, draftOf(profile)), null);
+  const unknown = { ...profile, country: null };
+  assert.equal(changesOf(unknown, draftOf(unknown)), null, "the country offered by default is not a change");
+  assert.deepEqual(changesOf(unknown, { ...draftOf(unknown), country: "BE" }), { body: { country: "BE" } });
   assert.equal(changesOf(profile, { ...draftOf(profile), firstName: " Jean " }), null);
   const renamed = changesOf(profile, { ...draftOf(profile), lastName: "  Dupont  de la  Tour " });
   assert.ok(renamed && "body" in renamed);
@@ -39,6 +42,15 @@ test("the form sends only the fields that changed, and nothing when nothing chan
   const both = changesOf(profile, { ...draftOf(profile), firstName: "Jeanne", city: "Villeurbanne" });
   assert.ok(both && "body" in both);
   assert.deepEqual(both.body, { firstName: "Jeanne", city: "Villeurbanne" });
+});
+
+test("the fields Vélo’v kept differently show its values again, and the others keep what was typed", () => {
+  const stored = { ...profile, address: "2 RUE EXEMPLE", phoneNumber: "+33698765432" };
+  const draft = { ...draftOf(profile), address: "2 rue de l’Exemple", phone: "06 98 76 54 33", city: "Villeurbanne" };
+  const sent = { address: { name: "2 rue de l’Exemple", complement: "" }, phoneNumber: "+33698765433" };
+  const early = rebaseDraft(dropSent(draft, sent, profile), profile, stored);
+  const late = dropSent(rebaseDraft(draft, profile, stored), sent, stored);
+  for (const next of [early, late]) assert.deepEqual([next.address, next.phone, next.city], ["2 RUE EXEMPLE", draftOf(stored).phone, "Villeurbanne"]);
 });
 
 test("an unchanged name is sent as Vélo’v stores it, never reformatted", () => {
@@ -81,4 +93,13 @@ test("names are shown with French capitalisation", () => {
   assert.equal(formatName("o'neil"), "O'Neil");
   assert.equal(formatName("élise  lefèvre "), "Élise Lefèvre");
   assert.equal(formatName(""), "");
+});
+
+test("a form left open follows the coordinates read again, except for the fields being edited", () => {
+  const typed = { ...draftOf(profile), city: "Villeurbanne" };
+  const moved = { ...profile, address: "2 place Bellecour", phoneNumber: "+33698765432" };
+  const draft = rebaseDraft(typed, profile, moved);
+  assert.deepEqual(draft, { ...draftOf(moved), city: "Villeurbanne" });
+  assert.deepEqual(changesOf(moved, draft), { body: { city: "Villeurbanne" } }, "the old address and phone never leave again");
+  assert.equal(rebaseDraft(typed, profile, profile), typed);
 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { CO2_GRAMS_PER_KM, COMPLETE_TTL, DETOUR_FACTOR, PARTIAL_TTL, type Stats, buildStats, collectPages, estimateDistance, parisTime, periodStats, statsSchema, statsTtl, type StatsInput } from "../lib/stats.ts";
+import { CO2_GRAMS_PER_KM, COMPLETE_TTL, DETOUR_FACTOR, PARTIAL_TTL, type Stats, buildStats, collectPages, countedTrips, createStatsCache, estimateDistance, parisTime, periodStats, statsSchema, statsTtl, type StatsInput } from "../lib/stats.ts";
 import { memo } from "../lib/memo.ts";
 import { haversine } from "../lib/geo.ts";
 import type { Trip } from "../lib/models.ts";
@@ -169,10 +169,9 @@ test("F6: a history cut by a failed page or the 50-page cap reaches the client m
   assert.equal(statsSchema.safeParse(withoutFlag).success, false);
   const velov = readFileSync(new URL("../lib/velov.ts", import.meta.url), "utf8");
   assert.match(velov, /complete: history\.complete && movements !== null && movements\.complete/);
-  assert.match(velov, /memo<Stats>\(statsTtl\)/);
 });
 
-test("F6: the server keeps an incomplete history one minute only, a complete one ten minutes", async () => {
+test("F6: the server keeps an incomplete history one minute only, and never a complete one the browser may have forgotten", async () => {
   const realNow = Date.now;
   let clock = 0;
   Date.now = () => clock;
@@ -181,7 +180,8 @@ test("F6: the server keeps an incomplete history one minute only, a complete one
     const whole = buildStats(input([]));
     assert.deepEqual([statsTtl(partial), statsTtl(whole)], [PARTIAL_TTL, COMPLETE_TTL]);
     assert.equal(PARTIAL_TTL, 60_000);
-    const cache = memo<Stats>(statsTtl);
+    assert.match(readFileSync(new URL("../lib/velov.ts", import.meta.url), "utf8"), /memo<Stats>\(\(value\) => value\.complete \? 0 : PARTIAL_TTL\)/);
+    const cache = memo<Stats>((value) => value.complete ? 0 : PARTIAL_TTL);
     let loads = 0;
     const load = (value: Stats) => () => { loads++; return Promise.resolve(value); };
     await cache("a", load(partial));
@@ -191,9 +191,8 @@ test("F6: the server keeps an incomplete history one minute only, a complete one
     clock += 1;
     await cache("a", load(whole));
     assert.equal(loads, 2);
-    clock += PARTIAL_TTL * 5;
-    await cache("a", load(whole));
-    assert.equal(loads, 2);
+    await Promise.all([cache("a", load(whole)), cache("a", load(whole))]);
+    assert.equal(loads, 3, "« Actualiser » reads again, and two reads at once share one");
   } finally { Date.now = realNow; }
 });
 
@@ -201,4 +200,39 @@ test("F6: the page says the history is incomplete under the period and never kee
   const page = readFileSync(new URL("../components/stats.tsx", import.meta.url), "utf8");
   assert.match(page, /if \(stats\.complete\) cache\.set\(account, stats\); else cache\.clear\(\);/);
   assert.match(page, /<\/div>\n\s+\{!stats\.complete \? <small className="soon-note" role="status">Votre historique n’est pas encore complet\.<\/small> : null\}/);
+});
+
+test("a reading asked for after a ride never joins one that left before it", async () => {
+  let clock = 1_000;
+  const cache = createStatsCache(() => clock);
+  assert.equal(cache.path(), "/api/stats");
+  clock = 5_000;
+  cache.invalidate();
+  assert.equal(cache.path(), "/api/stats?after=5000");
+  const velov = readFileSync(new URL("../lib/velov.ts", import.meta.url), "utf8");
+  assert.match(velov, /export function getStats\(session: Session, forgottenAt = 0\): Promise<Stats> \{\n\s+return stats\(`\$\{session\.email\}:\$\{forgottenAt\}`,/);
+  const read = memo<number>(0);
+  const waiting: ((value: number) => void)[] = [];
+  const load = () => new Promise<number>((resolve) => { waiting.push(resolve); });
+  const before = read("person:0", load);
+  const after = read("person:5000", load);
+  waiting[1](2);
+  waiting[0](1);
+  assert.deepEqual([await before, await after], [1, 2]);
+});
+
+test("a cancelled ride is left out of the totals, on the overview as in the statistics", () => {
+  const rides = [trip("2026-10-28T08:00:00Z"), trip("2026-10-28T09:00:00Z", { status: "REVERSED", duration: 45 })];
+  assert.deepEqual(countedTrips(rides), [rides[0]]);
+  const overview = readFileSync(new URL("../components/dashboard.tsx", import.meta.url), "utf8");
+  assert.match(overview, /const trips = data\.trips && countedTrips\(data\.trips\);\n\s+const minutes = trips\?\.reduce/);
+  assert.match(overview, /\{trips \? formatCount\(trips\.length\) : "—"\}/);
+  assert.match(overview, /const counted = countedTrips\(trips\)\.length;/);
+  assert.match(overview, /\{formatCountSans\(counted\)\} trajet\{counted > 1 \? "s" : ""\}/);
+});
+
+test("a refresh that fails keeps the figures already read on screen", () => {
+  const page = readFileSync(new URL("../components/stats.tsx", import.meta.url), "utf8");
+  assert.match(page, /if \(!shown\.current\) setFailure\(failed\);\n\s+else toaster\.show\(/);
+  assert.match(page, /if \(stats\) return <StatsView stats=\{stats\}\/>;\n\s+if \(failure\) return <LoadFailure/);
 });

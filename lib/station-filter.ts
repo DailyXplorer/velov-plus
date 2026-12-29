@@ -56,10 +56,12 @@ export function nearestSupplied(stations: Station[], here: Point, filter: Statio
     .slice(0, count);
 }
 
+export const NONE_OPEN = "Aucune station ouverte ne correspond à ce filtre.";
+
 export function locateMessage(resource: { kind: "loading" | "error" | "ready" }, supplied: number): string | null {
   if (resource.kind === "loading") return "Les stations sont en cours de chargement. Réessayez dans un instant.";
   if (resource.kind === "error") return "Les stations sont momentanément indisponibles.";
-  return supplied ? null : "Aucune station ouverte ne correspond à ce filtre.";
+  return supplied ? null : NONE_OPEN;
 }
 
 type Asked = { query: string; openings: number };

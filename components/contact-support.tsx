@@ -7,7 +7,7 @@ import { UNCERTAIN, isUncertain, networkFailure, routeFailure } from "@/lib/outc
 import { ACCOUNT_HEADER, blockedMessage, runOnce } from "@/lib/operations";
 import { sessionGate } from "@/lib/session-gate";
 import { toaster } from "@/lib/toast";
-import { contactBodySchema, contactFits, type ContactBody } from "@/lib/contact-models";
+import { contactBodySchema, contactFits, contactTrips, type ContactBody } from "@/lib/contact-models";
 import { MAIL_COMPLAINT_TYPES } from "@/lib/guesses";
 import { operations, useAccountKey, useOperation, useSending } from "./operations";
 import { Button, Modal, SelectField } from "./ui";
@@ -33,6 +33,7 @@ export function ContactSupport({ trips, account }: { trips: Trip[] | null; accou
   const [subject, setSubject] = useState<string>(subjects[0].value);
   const [message, setMessage] = useState("");
   const [tripId, setTripId] = useState("none");
+  const [asked, setAsked] = useState<string | null>(null);
   const [draft, setDraft] = useState<ContactBody | null>(null);
   const [status, setStatus] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,6 +43,7 @@ export function ContactSupport({ trips, account }: { trips: Trip[] | null; accou
     const take = () => {
       if (!requestedTrip) return;
       setTripId(requestedTrip);
+      setAsked(requestedTrip);
       setOpen(true);
       requestedTrip = null;
       requestAnimationFrame(() => form.current?.scrollIntoView({ block: "center" }));
@@ -50,7 +52,7 @@ export function ContactSupport({ trips, account }: { trips: Trip[] | null; accou
     tripRequests.addEventListener("trip", take);
     return () => tripRequests.removeEventListener("trip", take);
   }, []);
-  const recent = (trips ?? []).filter((trip) => trip.token).slice(0, 15);
+  const recent = contactTrips(trips, asked);
   const trip = recent.find((item) => item.id === tripId);
   const body = { complaintType: subject, message, ...(trip?.token ? { tripToken: trip.token } : {}) };
   const failure = operation?.outcome ?? refusal;

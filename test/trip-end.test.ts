@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { type Trip, rateBodySchema } from "../lib/models.ts";
-import { type Stars, type TripCheck, UNLOCK_GRACE, WATCH_BACKOFF_CAP, WATCH_CAP, WATCH_INTERVAL, createDockWatch, dismissTrip, greetingOf, sameTrips, sendStars, starLabels, tripToGreet, wasDismissed } from "../lib/trip-end.ts";
+import { type Stars, type TripCheck, UNLOCK_GRACE, WATCH_BACKOFF_CAP, WATCH_CAP, WATCH_INTERVAL, createDockWatch, createLateEnds, dismissTrip, greetingOf, sameTrips, sendStars, starLabels, tripToGreet, wasDismissed } from "../lib/trip-end.ts";
 import { HISTORY_LAG, isUncertain } from "../lib/outcome.ts";
 import { SENDING_LIMIT, createOperations, runOnce, settleHeld } from "../lib/operations.ts";
 
@@ -205,6 +205,38 @@ test("a failed or unreadable check keeps watching; the watch gives up after 3 ho
   assert.ok(sent <= WATCH_CAP / WATCH_INTERVAL, String(sent));
 });
 
+test("a bike docked more than 3 hours after the last check is seen as soon as the page comes back", async () => {
+  const h = harness();
+  h.watch.follow("ride");
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(riding("ride"));
+  await h.setVisible(false);
+  await h.advance(WATCH_CAP + 30 * 60_000);
+  await h.setVisible(true);
+  assert.equal(h.inFlight, 1);
+  await h.answer(riding("ride"));
+  assert.equal(h.watch.active, true, "three more hours from the return");
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(over("ride"));
+  assert.deepEqual(h.docked.map((item) => item.tripId), ["ride"]);
+});
+
+test("a watch that rested after 3 hours on screen starts again when the page comes back or the account is read again", async () => {
+  for (const wake of [async (h: ReturnType<typeof harness>) => { await h.setVisible(false); await h.setVisible(true); }, async (h: ReturnType<typeof harness>) => { h.watch.follow("ride"); await h.advance(WATCH_INTERVAL); }]) {
+    const h = harness();
+    h.watch.follow("ride");
+    while (h.watch.active) { await h.advance(WATCH_INTERVAL); if (h.inFlight) await h.answer(riding("ride")); }
+    const sent = h.checks;
+    await h.advance(10 * WATCH_INTERVAL);
+    assert.equal(h.checks, sent, "nothing is sent while it rests");
+    await wake(h);
+    assert.equal(h.checks, sent + 1);
+    await h.answer(over("ride"));
+    assert.deepEqual(h.docked.map((item) => item.tripId), ["ride"]);
+    assert.equal(h.watch.active, false);
+  }
+});
+
 test("after an unlock, the watch waits for the trip to show up, then for it to end", async () => {
   const h = harness();
   h.watch.follow(null);
@@ -399,7 +431,7 @@ test("each ride has its own sheet, one after the other, and none comes back once
   assert.match(companion, /<TripEndedSheet key=\{ended\[0\]\.id\} trip=\{ended\[0\]\} onClose=\{\(\) => setEnded\(\(trips\) => trips\.filter\(\(item\) => item\.id !== ended\[0\]\.id\)\)\}\/>/, "the stars of a ride never move to the next one");
   assert.match(companion, /data\?\.trips\?\.find\(\(item\) => item\.id === tripId\) \?\? \(latest\?\.id === tripId \? latest : null\)/, "only the ride that ended is announced");
   assert.match(companion, /unlocked: \(tripId: string \| null, bikeNumber: number, sentAt\?: number\) => watch\.current\?\.follow\(tripId, bikeNumber, sentAt\)/);
-  assert.match(companion, /if \(state\.kind === "signedOut"\) \{ watch\.current\?\.stop\(\); return; \}/);
+  assert.match(companion, /if \(state\.kind === "signedOut"\) \{ watch\.current\?\.stop\(\); lateEnds\.current\.clear\(\); return; \}/);
   assert.match(companion, /document\.addEventListener\("visibilitychange", changed\);/);
   assert.match(companion, /for \(const trip of state\.data\.ongoing \?\? \[\]\) if \(!dockedTrips\.current\.has\(trip\.id\)\) watch\.current\?\.follow\(trip\.id\);/, "every ride is followed, not the first one only");
   assert.match(companion, /visible: \(\) => document\.visibilityState === "visible"/);
@@ -408,7 +440,7 @@ test("each ride has its own sheet, one after the other, and none comes back once
   assert.match(actions, /if \(action === "unlock" && isUncertain\(outcome\)\) account\?\.unlocked\(null, place\.bikeNumber, sentAt\);/);
   const velov = /export async function getTripCheck[\s\S]*?\n\}/.exec(readFileSync("lib/velov.ts", "utf8"))![0];
   assert.match(velov, /if \(error instanceof VelovError && error\.code === "expired"\) throw error; return null;/);
-  assert.match(velov, /if \(!history\) return \{ ongoing: null, latest: null \};/);
+  assert.match(velov, /if \(!history\) return \{ ongoing: riding\.length \? riding : null, latest: null \};/);
 });
 
 test("a reading sent before the ride was found never ends it", async () => {
@@ -479,6 +511,15 @@ test("an older ride of another bike does not answer for the bike unlocked last",
   await h.advance(WATCH_INTERVAL);
   await h.answer(none(trip("old", "2026-10-29T12:10:00Z", { startedAt: "2026-10-29T12:01:00Z", bikeNumber: 20449 })));
   assert.deepEqual(h.docked, []);
+});
+
+test("the ride that ended just before an unlock of the same bike is not announced as this one", async () => {
+  const h = harness();
+  h.watch.follow(null, 20449);
+  await h.advance(WATCH_INTERVAL);
+  await h.answer(none(trip("before", "2026-10-29T11:59:00Z", { startedAt: "2026-10-29T11:57:00Z", bikeNumber: 20449 })));
+  assert.deepEqual(h.docked, []);
+  assert.equal(h.watch.active, true);
 });
 
 test("a ride that starts and docks while the page is hidden still ends with « Trajet terminé »", async () => {
@@ -708,6 +749,29 @@ test("R2: a rating the browser gave up on stays held while Vélo’v may still r
     assert.equal(posts.length, 1);
   }
   assert.ok(waits.length === 2 && waits.every((ms) => ms > route), `${waits} ms against a ${route} ms route`);
+});
+
+test("a ride that ended before the history could show it is announced by the first reading that does", () => {
+  const ends = createLateEnds();
+  ends.wait("late");
+  assert.deepEqual(ends.shown(null), []);
+  assert.deepEqual(ends.shown([trip("other", "2026-10-29T11:00:00Z")]), []);
+  const late = trip("late", "2026-10-29T12:00:00Z");
+  assert.deepEqual(ends.shown([late, trip("other", "2026-10-29T11:00:00Z")]), [late]);
+  assert.deepEqual(ends.shown([late]), [], "announced once");
+  ends.wait("lost");
+  ends.clear();
+  assert.deepEqual(ends.shown([trip("lost", "2026-10-29T12:00:00Z")]), [], "nothing is kept for the next account");
+  const companion = readFileSync("components/companion.tsx", "utf8");
+  assert.match(companion, /else if \(stamp\.live\(\)\) lateEnds\.current\.wait\(tripId\);/);
+  assert.match(companion, /for \(const late of lateEnds\.current\.shown\(state\.data\.trips\)\) \{ forgetStats\(\); announce\(late\); \}/);
+});
+
+test("signing in again offers the last ride to rate, as a page load does", () => {
+  const companion = readFileSync("components/companion.tsx", "utf8");
+  const connected = /function connected\(\) \{[\s\S]*?\n  \}/.exec(companion)?.[0] ?? "";
+  assert.match(connected, /greeted\.current = false;/);
+  assert.ok(connected.indexOf("greeted.current = false;") < connected.indexOf("loadDashboard()"));
 });
 
 test("the « Trajet terminé » greeting waits for a readable trip list instead of being spent on a failed read", () => {

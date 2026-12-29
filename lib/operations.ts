@@ -119,6 +119,17 @@ export function createOperations(storage: () => Store | null, now: () => number 
     busy: () => busy(),
     owns: (key: string) => running.has(key) || stored(key) !== undefined,
     sending: (key?: string | null) => key ? running.has(key) : [...running.keys()].some((sent) => !isFavorite(sent)),
+    settled(): Promise<void> {
+      return new Promise((resolve) => {
+        const check = () => {
+          if (running.size) return;
+          listeners.delete(check);
+          resolve();
+        };
+        listeners.add(check);
+        check();
+      });
+    },
     version: () => version,
     changed,
     subscribe(listener: () => void) {
@@ -157,6 +168,18 @@ export function createOperations(storage: () => Store | null, now: () => number 
         for (const [key, entry] of Object.entries(saved() ?? Object.fromEntries(memory))) if (key.startsWith(prefix) && !running.has(key) && live(entry)?.status !== "sending") write(key, null, false);
       }).catch(() => {});
       changed();
+    },
+    async convert(prefix: string, change: (meta: Meta) => Promise<Meta>) {
+      for (const [key, entry] of Object.entries(saved() ?? {})) {
+        if (!key.startsWith(prefix)) continue;
+        const meta = await change(entry.meta);
+        if (meta === entry.meta) continue;
+        await locked(() => {
+          const current = saved()?.[key];
+          if (current?.id === entry.id) write(key, { ...current, meta }, false);
+        }).catch(() => {});
+        changed();
+      }
     },
     async clear(key: string, id: string): Promise<boolean> {
       if (running.has(key)) return false;

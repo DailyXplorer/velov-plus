@@ -6,7 +6,8 @@ import { BicycleIcon, CaretRightIcon, DownloadSimpleIcon, EnvelopeSimpleIcon, ty
 import { type Dashboard, type Page, type Resource, type Station, type Trip, formatCount, formatCountSans, formatDate, formatDuration, formatName, formatPrice } from "@/lib/models";
 import { findPosition, formatDistance, haversine, reportLocationFailure, type Point } from "@/lib/geo";
 import { toaster } from "@/lib/toast";
-import { type StationFilter, answerLocation, chosenStation, matchesFilter, openedStation, pinMetric, pinnedStations, selectionUnder } from "@/lib/station-filter";
+import { NONE_OPEN, type StationFilter, answerLocation, chosenStation, matchesFilter, openedStation, pinMetric, pinnedStations, selectionUnder } from "@/lib/station-filter";
+import { countedTrips } from "@/lib/stats";
 import { nameMatches, searchStations } from "@/lib/station-search";
 import { Button, CardTag, CircleArrow, EmptyState, Eyebrow, FavoriteToggle, Ghost, LoadFailure, SectionHeading, SelectField, SelectSkeleton, TextButton } from "./ui";
 import { StationBikes } from "./station-bikes";
@@ -90,7 +91,8 @@ export function Overview({ data, stations, navigate, reload, reloading }: { data
   const nearby = stations.kind === "ready" ? stations.data.stations : NO_STATIONS;
   const chosen = chosenStation(nearby, nearby, selectedStation, !phone);
   const bikesAt = openedStation(nearby, opened);
-  const minutes = data.trips?.reduce((total, trip) => total + (trip.duration ?? 0), 0) ?? 0;
+  const trips = data.trips && countedTrips(data.trips);
+  const minutes = trips?.reduce((total, trip) => total + (trip.duration ?? 0), 0) ?? 0;
   const subscription = data.subscription === "unavailable" ? null : data.subscription;
   const map = (
     <section className="map-section">
@@ -127,8 +129,8 @@ export function Overview({ data, stations, navigate, reload, reloading }: { data
         </button>
         <button className="summary-card" onClick={() => navigate("trips")}>
           <CardTag icon={BicycleIcon}>Trajets</CardTag>
-          <strong className="metric-value">{data.trips ? formatCount(data.trips.length) : "—"}</strong>
-          <span className="metric-detail">{!data.trips ? MISSING : formatDuration(minutes)}<CircleArrow outline/></span>
+          <strong className="metric-value">{trips ? formatCount(trips.length) : "—"}</strong>
+          <span className="metric-detail">{!trips ? MISSING : formatDuration(minutes)}<CircleArrow outline/></span>
         </button>
         {data.subscription === null ? (
           <a className="summary-card" href={PLANS} target="_blank" rel="noreferrer">
@@ -158,12 +160,13 @@ export function TripsPage({ data }: { data: Dashboard }) {
   const [limit, setLimit] = useState(10);
   if (!data.trips) return <div className="page-content"><EmptyState>Vos trajets sont indisponibles pour le moment.</EmptyState></div>;
   const trips = data.trips.filter((trip) => filter === "all" || trip.bikeType === filter);
+  const counted = countedTrips(trips).length;
   return (
     <div className="page-content">
       <div className="filter-line">
         <SelectField label="Type de vélo" hideLabel value={filter} onChange={(value) => { setFilter(value); setLimit(10); }}
           options={bikeFilters}/>
-        <span className="result-count">{formatCountSans(trips.length)} trajet{trips.length > 1 ? "s" : ""}</span>
+        <span className="result-count">{formatCountSans(counted)} trajet{counted > 1 ? "s" : ""}</span>
       </div>
       <TripsTable trips={trips.slice(0, limit)} empty={filter === "all" ? undefined : "Vous n’avez fait aucun trajet avec ce type de vélo."}/>
       {trips.length > limit ? <div className="load-more"><Button variant="secondary" onClick={() => setLimit(limit + 10)}>Voir plus</Button></div> : null}
@@ -179,6 +182,7 @@ export function PointsPage({ data, onAutoSpend, onChanged }: { onChanged: () => 
   const [limit, setLimit] = useState(8);
   const rules = data.rewards.rules.filter((rule) => rule.kind === "earn").slice(0, 3);
   const invite = data.rewards.rules.find((rule) => rule.name === "PROMOCODE");
+  const movements = data.rewards.movements;
   return (
     <div className="page-content">
       <div className="points-summary">
@@ -195,14 +199,15 @@ export function PointsPage({ data, onAutoSpend, onChanged }: { onChanged: () => 
       ) : null}
       <section className="points-history">
         <SectionHeading title="Historique"/>
-        {data.rewards.movements.slice(0, limit).map((movement) => (
+        {movements?.slice(0, limit).map((movement) => (
           <div className="movement" key={movement.id}>
             <span className="movement-description"><strong>{rewardLabel(movement.label)}</strong><small>{formatDate(movement.date, { day: "numeric", month: "long", year: "numeric" })}</small></span>
             <span className={`movement-amount ${movement.amount > 0 ? "is-credit" : ""}`}>{movement.amount > 0 ? "+" : ""}{formatCountSans(movement.amount)}</span>
           </div>
         ))}
-        {!data.rewards.movements.length ? <EmptyState>Vous n’avez pas encore gagné ni dépensé de points.</EmptyState> : null}
-        {data.rewards.movements.length > limit ? <div className="load-more"><Button variant="secondary" onClick={() => setLimit(limit + 12)}>Voir plus</Button></div> : null}
+        {!movements ? <EmptyState>Votre historique de points est momentanément indisponible.</EmptyState> : null}
+        {movements?.length === 0 ? <EmptyState>Vous n’avez pas encore gagné ni dépensé de points.</EmptyState> : null}
+        {movements && movements.length > limit ? <div className="load-more"><Button variant="secondary" onClick={() => setLimit(limit + 12)}>Voir plus</Button></div> : null}
       </section>
     </div>
   );
@@ -354,8 +359,8 @@ export function StationsPage({ resource, reload, reloading, favorites: favoriteL
         <div className="explorer-map">
           <StationMap stations={pins} selected={chosen?.id ?? null} onSelect={openStation} onClear={phone ? () => setSelected(null) : undefined} userPosition={position} fit={fit} metric={pinMetric(filter)} recentred={recentred}/>
           {resource.kind === "error" ? <LoadFailure failure={resource} layout="floating" pending={reloading} onRetry={reload}/> : null}
-          {!query && filter !== "all" && resource.kind === "ready" && !visible.length ? (
-            <div className="filter-empty" role="status"><span>Aucune station ne correspond à ce filtre.</span><TextButton onClick={() => changeFilter("all")}>Toutes les stations</TextButton></div>
+          {!query && filter !== "all" && resource.kind === "ready" && !visible.some((station) => station.open) ? (
+            <div className="filter-empty" role="status"><span>{NONE_OPEN}</span><TextButton onClick={() => changeFilter("all")}>Toutes les stations</TextButton></div>
           ) : null}
           <div className="map-foot">
             {query ? null : chosen && phone ? (
@@ -426,7 +431,7 @@ export function AccountPage({ data, onSaved }: { data: Dashboard; onSaved: () =>
           <p className="subscription-name">{data.subscription === "unavailable" ? MISSING : subscription?.title ?? "Aucun abonnement"}</p>
           {subscription && (subscription.validUntil || !subscription.active) ? <p className="subscription-validity">{subscription.validUntil ? `Jusqu’au ${formatDate(subscription.validUntil, { day: "numeric", month: "long", year: "numeric" })}` : "Inactif"}</p> : null}
           {subscription?.type === "LT" ? <AutoRenewal key={`${subscription.id}:${data.updatedAt}`} subscriptionId={subscription.id} account={data.profile.email} value={subscription.autoRenewal} allowed={subscription.autoRenewalAllowed} onSaved={onSaved}/> : null}
-          <Receipts receipts={data.receipts}/>
+          <Receipts receipts={data.receipts} account={data.profile.email}/>
           <a className="text-link" href={PLANS} target="_blank" rel="noreferrer">Gérer sur Vélo’v</a>
         </section>
         <section className="account-section">

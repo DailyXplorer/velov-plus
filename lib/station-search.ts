@@ -4,11 +4,11 @@ const GENERIC = new Set(["gare", "station", "place", "rue", "metro", "quai", "av
 const SAME: Record<string, string> = { st: "saint", ste: "sainte" };
 
 function words(text: string) {
-  return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map((word) => SAME[word] ?? word);
+  return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replaceAll("œ", "oe").replaceAll("æ", "ae").split(/[^a-z0-9]+/).filter(Boolean);
 }
 
 function holds(has: string[], terms: string[]) {
-  return terms.every((term) => has.some((word) => word.startsWith(term)));
+  return terms.every((term) => has.some((word) => [word, SAME[word]].some((written) => written?.startsWith(term) || written?.startsWith(SAME[term] ?? term))));
 }
 
 export function nameMatches(station: Station, query: string) {

@@ -6,7 +6,7 @@ import { z } from "zod";
 import { ArrowClockwiseIcon, BicycleIcon, CaretDownIcon, ChartIcon, HouseIcon, MapPinIcon, SignOutIcon, StarFourIcon, UserCircleIcon, WarningCircleIcon, XIcon } from "./icons";
 import { bookingSchema, dashboardSchema, type Booking, type Dashboard, type LoadError, type Page, type Trip } from "@/lib/models";
 import { rideOver } from "@/lib/bike-action";
-import { createDockWatch, greetingOf, sameTrips, tripCheckSchema, wasDismissed } from "@/lib/trip-end";
+import { createDockWatch, createLateEnds, greetingOf, sameTrips, tripCheckSchema, wasDismissed } from "@/lib/trip-end";
 import { createRefreshGate, createRevisionLoader, createThrottle } from "@/lib/refresh-gate";
 import { sessionGate } from "@/lib/session-gate";
 import { whenIdle } from "@/lib/idle";
@@ -79,6 +79,7 @@ export function Companion({ start }: { start: StartMode }) {
   const wantedDone = useCallback(() => setStationWanted(null), []);
   const watch = useRef<ReturnType<typeof createDockWatch> | null>(null);
   const dockedTrips = useRef(new Set<string>());
+  const lateEnds = useRef(createLateEnds());
   const greeted = useRef(false);
   const refreshGate = useRef(createRefreshGate());
   const session = useRef(sessionGate);
@@ -132,7 +133,7 @@ export function Companion({ start }: { start: StartMode }) {
   }, (data) => setState({ kind: "ready", data: { ...data, ongoing: data.ongoing?.filter((trip) => !dockedTrips.current.has(trip.id)) ?? null } })));
   const loadDashboard = dashboard.request;
   const riding = state.kind === "ready" && Boolean(state.data.ongoing?.length);
-  const account = useMemo(() => ({ email, bookings, riding, spent: () => { forgetStats(); void loadDashboard(); }, changed: () => { forgetStats(); void loadBookings(); }, unlocked: (tripId: string | null, bikeNumber: number, sentAt?: number) => watch.current?.follow(tripId, bikeNumber, sentAt), released: setReleased, expired: expire }), [email, bookings, riding, loadDashboard, loadBookings, expire]);
+  const account = useMemo(() => ({ email, bookings, riding, spent: () => { forgetStats(); void loadDashboard(); }, changed: () => { forgetStats(); void loadBookings(); }, unlocked: (tripId: string | null, bikeNumber: number, sentAt?: number) => watch.current?.follow(tripId, bikeNumber, sentAt), released: setReleased, recheck: loadDashboard }), [email, bookings, riding, loadDashboard, loadBookings]);
 
   const patchData = useCallback((change: (data: Dashboard) => Dashboard) => {
     dashboard.bump();
@@ -161,6 +162,7 @@ export function Companion({ start }: { start: StartMode }) {
         void loadDashboard().then((data) => {
           const trip = data?.trips?.find((item) => item.id === tripId) ?? (latest?.id === tripId ? latest : null);
           if (trip && stamp.live()) announce(trip);
+          else if (stamp.live()) lateEnds.current.wait(tripId);
         });
       },
       listed: (ongoing) => {
@@ -176,8 +178,9 @@ export function Companion({ start }: { start: StartMode }) {
   }, [loadDashboard, expire, announce]);
 
   useEffect(() => {
-    if (state.kind === "signedOut") { watch.current?.stop(); return; }
+    if (state.kind === "signedOut") { watch.current?.stop(); lateEnds.current.clear(); return; }
     if (state.kind !== "ready") return;
+    for (const late of lateEnds.current.shown(state.data.trips)) { forgetStats(); announce(late); }
     for (const trip of state.data.ongoing ?? []) if (!dockedTrips.current.has(trip.id)) watch.current?.follow(trip.id);
     if (greeted.current) return;
     const greeting = greetingOf(state.data, browserStorage());
@@ -207,6 +210,7 @@ export function Companion({ start }: { start: StartMode }) {
 
   function connected() {
     session.current.end();
+    greeted.current = false;
     setEnded([]);
     setUnlocking(null);
     setReleased(null);

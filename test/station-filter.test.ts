@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Station } from "../lib/models.ts";
-import { answerLocation, chosenStation, locateMessage, nearestSupplied, openedStation, pinCount, pinLabel, pinMetric, pinnedStations, selectionUnder } from "../lib/station-filter.ts";
+import { NONE_OPEN, answerLocation, chosenStation, locateMessage, nearestSupplied, openedStation, pinCount, pinLabel, pinMetric, pinnedStations, selectionUnder } from "../lib/station-filter.ts";
 import { readFileSync } from "node:fs";
 
 const here = { lat: 45.7566, lon: 4.8318 };
@@ -132,4 +132,9 @@ test("« Autour de moi » during a search shows the nearest station, unless some
   assert.match(page, /<StationMap [^\n]*onSelect=\{openStation\}/, "a pin does the same");
   assert.match(page, /<FavoriteToggle favorite=\{favorite\} onClick=\{\(\) => \{ onPress\(\); onFavorite\(station\.number, !favorite\); \}\}\/>/, "without an account, the star keeps its station too");
   assert.match(page, /key=\{station\.id\} onClick=\{\(\) => openStation\(station\.id\)\}/);
+});
+
+test("a filter that only finds closed stations says that none is open", () => {
+  assert.equal(locateMessage({ kind: "ready" }, 0), NONE_OPEN);
+  assert.match(readFileSync("components/dashboard.tsx", "utf8"), /resource\.kind === "ready" && !visible\.some\(\(station\) => station\.open\) \? \([\s\S]{0,200}<span>\{NONE_OPEN\}<\/span>/);
 });

@@ -13,7 +13,7 @@ import { type Stats, COMPLETE_TTL, PARTIAL_TTL, createStatsCache } from "../lib/
 import { createThrottle } from "../lib/refresh-gate.ts";
 import { RATE_LIMITED, clientAddress, createRateLimit } from "../lib/rate-limit.ts";
 import { type Booking, type Outcome, type Trip, formatCount, formatCountSans, formatDuration, formatPhone } from "../lib/models.ts";
-import { HISTORY_LAG, NOT_APPLIED, isUncertain, noAnswer } from "../lib/outcome.ts";
+import { BOOKING_LAPSED, HISTORY_LAG, NOT_APPLIED, isUncertain, noAnswer, refusesBike } from "../lib/outcome.ts";
 
 const realFetch = globalThis.fetch;
 beforeEach(() => { globalThis.fetch = (() => { throw new Error("network call in a unit test"); }) as typeof fetch; });
@@ -97,7 +97,7 @@ test("F4: a late check of an older operation cannot clear a newer one with the s
   assert.equal(tab.get("unlock:20449")?.status, "uncertain");
 });
 
-const trip = (id: string, bikeNumber: number, startedAt: string) => ({ id, bikeNumber, startedAt }) as Trip;
+const trip = (id: string, bikeNumber: number | null, startedAt: string) => ({ id, bikeNumber, startedAt }) as Trip;
 
 test("F3: an uncertain unlock stays held until the trips prove it, then the targeted check settles it", async () => {
   let clock = Date.parse("2026-10-29T12:00:00Z");
@@ -113,12 +113,32 @@ test("F3: an uncertain unlock stays held until the trips prove it, then the targ
   assert.deepEqual(unlockCheck({ ongoing: [trip("t-1", 20449, "2026-10-29T12:00:05Z")], latest: null }, 20449, at), { check: "applied", tripId: "t-1" });
   assert.deepEqual(unlockCheck({ ongoing: [], latest: trip("t-2", 20449, "2026-10-29T12:00:05Z") }, 20449, at), { check: "applied", tripId: null }, "a short ride already docked");
   assert.deepEqual(unlockCheck({ ongoing: [], latest: trip("t-0", 20449, "2026-10-20T08:00:00Z") }, 20449, at), { check: "unchanged", tripId: null }, "an older ride on the same bike proves nothing");
-  assert.deepEqual(unlockCheck({ ongoing: [trip("t-3", 111, "2026-10-29T12:00:05Z")], latest: null }, 20449, at), { check: "unchanged", tripId: null });
+  for (const bikeNumber of [111, null]) assert.deepEqual(unlockCheck({ ongoing: [trip("t-3", bikeNumber, "2026-10-29T12:00:05Z")], latest: null }, 20449, at), { check: "unknown", tripId: null }, "the history was not read while a ride goes on");
+  const other = trip("t-3", 111, "2026-10-29T11:40:00Z");
+  assert.equal(unlockCheck({ ongoing: [other], latest: null, recent: [] }, 20449, at).check, "unchanged", "a first ride on another bike hides nothing once the history is read");
+  assert.equal(unlockCheck({ ongoing: [{ ...other, bikeNumber: null }], latest: null, recent: [] }, 20449, at).check, "unknown", "a ride without its bike number may be this one");
+  assert.equal(unlockCheck({ ongoing: [other], latest: null, recent: [trip("t-4", 20449, "2026-10-29T12:00:05Z")] }, 20449, at).check, "applied", "the second bike is already back");
   assert.deepEqual(unlockCheck({ ongoing: null, latest: null }, 20449, at), { check: "unknown", tripId: null });
   const recent = createOperations(() => storage, () => at + HISTORY_LAG - 1, () => locks);
   assert.equal((await settleHeld(recent, "unlock:20449", async () => "unchanged", () => at + HISTORY_LAG - 1))?.kind, "uncertain", "no trip yet, but still inside the dock window");
   assert.deepEqual(await settleHeld(tab, "unlock:20449", async () => "unchanged", () => clock), { kind: "refused", outcome: { ...noAnswer("Le serveur ne répond pas."), message: NOT_APPLIED } });
   assert.equal(tab.get("unlock:20449"), null);
+});
+
+test("the ride made with the same bike just before the unlock never confirms it", () => {
+  const at = Date.parse("2026-10-29T10:04:00Z");
+  const before = { ...trip("t-0", 20449, "2026-10-29T10:00:00Z"), endedAt: "2026-10-29T10:02:00Z" };
+  assert.equal(unlockCheck({ ongoing: [], latest: before, recent: [before] }, 20449, at).check, "unchanged");
+  assert.equal(unlockCheck({ ongoing: [], latest: { ...before, endedAt: "2026-10-29T10:04:30Z" } }, 20449, at).check, "applied", "the clocks may differ by a few minutes");
+});
+
+test("an unlock followed by a ride on another bike is still found in the history", () => {
+  const at = Date.parse("2026-10-29T12:00:00Z");
+  const asked = { ...trip("t-1", 20449, "2026-10-29T12:00:10Z"), endedAt: "2026-10-29T12:05:00Z" };
+  const other = { ...trip("t-2", 111, "2026-10-29T12:10:00Z"), endedAt: "2026-10-29T12:20:00Z" };
+  assert.deepEqual(unlockCheck({ ongoing: [], latest: other, recent: [other, asked] }, 20449, at), { check: "applied", tripId: null });
+  assert.equal(unlockCheck({ ongoing: [], latest: other, recent: [other] }, 20449, at).check, "unchanged");
+  assert.equal(unlockCheck({ ongoing: [], latest: other, recent: [other, { ...asked, bikeNumber: null }] }, 20449, at).check, "unknown", "a ride without its bike number may be this one");
 });
 
 test("an unlock whose failure is read long after the ride is checked from the moment it was sent", async () => {
@@ -142,16 +162,41 @@ test("a ride that is already over when the check finds it is announced as over",
   assert.match(source("components/bike-actions.tsx"), /tripId = found\.tripId;/);
 });
 
-test("F3: an uncertain booking is settled by the bookings list only", () => {
+test("F3: an uncertain booking is settled by the bookings list", () => {
   const booking = (bikeNumber: number | null) => ({ id: "b", stationNumber: 2002, stationName: "Bellecour", standNumber: 12, bikeNumber, endsAt: null, lat: null, lon: null }) satisfies Booking;
-  assert.equal(bookingCheck([booking(20449)], 20449), "applied");
-  assert.equal(bookingCheck([], 20449), "unchanged");
-  assert.equal(bookingCheck([booking(111)], 20449), "unchanged");
-  assert.equal(bookingCheck([booking(null)], 20449), "unknown");
-  assert.equal(bookingCheck(null, 20449), "unknown");
+  const sentAt = Date.parse("2026-10-29T12:00:00Z");
+  const soon = sentAt + 5 * 60_000;
+  assert.equal(bookingCheck([booking(20449)], 20449, sentAt, soon), "applied");
+  assert.equal(bookingCheck([], 20449, sentAt, soon), "unchanged");
+  assert.equal(bookingCheck([booking(111)], 20449, sentAt, soon), "unchanged");
+  assert.equal(bookingCheck([booking(null)], 20449, sentAt, soon), "unknown");
+  assert.equal(bookingCheck(null, 20449, sentAt, soon), "unknown");
   const bike = source("components/bike-actions.tsx");
-  assert.match(bike, /bookingCheck\(await accountJson\("\/api\/bookings", z\.array\(bookingSchema\), "", sender\), bikeNumber\)/);
-  assert.match(bike, /unlockCheck\(await accountJson\("\/api\/trips\/current", tripCheckSchema, "", sender\), bikeNumber, Number\(held\.meta\.sentAt \?\? held\.at\)\)/);
+  assert.match(bike, /const trips = \(\) => accountJson\("\/api\/trips\/current\?history=1", tripCheckSchema, "", sender\);/);
+  assert.match(bike, /readBookingCheck\(bikeNumber, sentAt, \(\) => accountJson\("\/api\/bookings", z\.array\(bookingSchema\), "", sender\), trips\)/);
+  assert.match(bike, /unlockCheck\(await trips\(\), bikeNumber, sentAt\)/);
+  assert.match(bike, /const sentAt = Number\(held\.meta\.sentAt \?\? held\.at\);/);
+});
+
+test("a booking checked after its 15 minutes is never said to be unrecorded: its points may be gone", async () => {
+  const sentAt = Date.parse("2026-10-29T12:00:00Z");
+  let clock = sentAt;
+  const storage = memoryStore();
+  const tab = createOperations(() => storage, () => clock, () => sharedLocks());
+  await runOnce(tab, "book:20449", async () => noAnswer("Le serveur ne répond pas."), { keep: true, meta: { bikeNumber: 20449, sentAt } });
+  clock += 16 * 60_000;
+  const settled = await settleHeld(tab, "book:20449", async (held) => bookingCheck([], 20449, Number(held.meta.sentAt), clock), () => clock);
+  assert.deepEqual(settled, { kind: "refused", outcome: { ...noAnswer("Le serveur ne répond pas."), message: BOOKING_LAPSED } });
+  assert.equal(BOOKING_LAPSED, "Ce vélo n’est plus réservé, mais 10 points ont peut-\u2060être été débités. Vous pouvez réessayer.");
+  assert.equal(tab.get("book:20449"), null, "nothing holds the bike any more");
+  assert.equal(refusesBike({ ...noAnswer(""), message: BOOKING_LAPSED }), false);
+});
+
+test("once the check has settled, the bike sheet offers to try again instead of checking for ever", () => {
+  const bike = source("components/bike-actions.tsx");
+  assert.match(bike, /uncertain=\{held\?\.operation\.status === "uncertain"\}/);
+  assert.match(bike, /if \(failure && uncertain\) return \(/);
+  assert.doesNotMatch(bike, /if \(failure && isUncertain\(failure\)\) return \(/);
 });
 
 type Reply = { status: number; text?: string; headers?: Record<string, string> };
@@ -370,8 +415,8 @@ test("F1/F3: booking and unlock are tracked in the shared store or not sent at a
 
 test("F3: a failed trip history read is unknown, never proof that the unlock did nothing", async () => {
   const velov = source("lib/velov.ts");
-  assert.match(velov, /trips\("trips\?status=FINISHED"\)\.catch\(\(\) => null\)/);
-  assert.match(velov, /if \(!history\) return \{ ongoing: null, latest: null \};/);
+  assert.match(velov, /trips\(`trips\?\$\{PAST_TRIPS\}`\)\.catch\(\(\) => null\)/);
+  assert.match(velov, /if \(!history\) return \{ ongoing: riding\.length \? riding : null, latest: null \};/);
   assert.doesNotMatch(/export async function getTripCheck[\s\S]*?\n\}/.exec(velov)![0], /\.catch\(\(\) => \[\]\)/);
   const at = Date.parse("2026-10-29T12:00:00Z");
   const storage = memoryStore();

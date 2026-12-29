@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, mock, test } from "node:test";
 import { ACTION_TIMEOUT, CONFIRMED_LIMIT, OPERATIONS_KEY, SENDING_LIMIT, type Locks, accountDigest, createOperations, historySince, inviteDebit, inviteSentAt, runOnce, settleHeld } from "../lib/operations.ts";
 import { type Outcome, outcomeSchema } from "../lib/models.ts";
-import { profileMeta, storedProfileCheck } from "../lib/checks.ts";
+import { profileMeta, sameProfileChange, scrubbedProfileMeta, storedProfileCheck } from "../lib/checks.ts";
 import { HISTORY_LAG, isUncertain, noAnswer, routeFailure } from "../lib/outcome.ts";
 
 const realFetch = globalThis.fetch;
@@ -378,11 +378,36 @@ test("an uncertain profile edit keeps no name, address or phone in storage, and 
   const held = operations.get("profile:digest")!;
   assert.equal(await storedProfileCheck({ ...before, phoneNumber: "+33698765432", address: "3 place Bellecour", addressComplement: "Bâtiment B" }, held.meta), "applied");
   assert.equal(await storedProfileCheck(before, held.meta), "unchanged");
-  assert.equal(await storedProfileCheck({ ...before, phoneNumber: "+33600000000" }, held.meta), "unknown");
+  assert.equal(await storedProfileCheck({ ...before, phoneNumber: "+33600000000" }, held.meta), "different");
   assert.equal(await storedProfileCheck(before, {}), "unknown");
+  assert.equal(sameProfileChange(held.meta, await profileMeta(before, body)), true);
+  assert.equal(sameProfileChange(held.meta, await profileMeta(before, { ...body, phoneNumber: "+33600000000" })), false);
+  assert.equal(sameProfileChange(held.meta, await profileMeta(before, { address: body.address })), false);
   await operations.drop("profile:");
   assert.equal(store.getItem(OPERATIONS_KEY), null, "logout drops the profile entries");
   assert.match(readFileSync(new URL("../components/companion.tsx", import.meta.url), "utf8"), /dropStats\(\);\n\s+void operations\.drop\("profile:"\);/);
+});
+
+test("an uncertain profile edit saved in clear by an earlier version is hashed when the page opens, and can still be checked", async () => {
+  const before = { firstName: "Jean", lastName: "Dupont", email: "jean.dupont@example.com", locked: false, complete: true, phoneNumber: "+33612345678", address: "12 rue de l’Exemple", addressComplement: null, zipCode: "69002", city: "Lyon", country: "FR", favorites: [] };
+  const body = { phoneNumber: "+33698765432", address: { name: "3 place Bellecour", complement: "" } };
+  const store = memoryStore();
+  const entry = { id: "old", status: "uncertain", at: 1_000_000, keep: true, outcome: noAnswer("Le serveur ne répond pas."), meta: { body: JSON.stringify(body) } };
+  const other = { ...entry, id: "ride", meta: { bikeNumber: 42 } };
+  store.setItem(OPERATIONS_KEY, JSON.stringify({ "profile:digest": entry, "unlock:42": other }));
+  const operations = createOperations(() => store, Date.now, () => sharedLocks());
+  await operations.convert("profile:", scrubbedProfileMeta);
+  const saved = JSON.parse(store.getItem(OPERATIONS_KEY)!);
+  assert.doesNotMatch(JSON.stringify(saved), /Bellecour|33698765432/);
+  assert.deepEqual(saved["unlock:42"], other);
+  const held = operations.get("profile:digest")!;
+  assert.deepEqual([held.id, held.status, held.at], ["old", "uncertain", 1_000_000]);
+  assert.equal(await storedProfileCheck({ ...before, phoneNumber: "+33698765432", address: "3 place Bellecour" }, held.meta), "applied");
+  assert.equal(await storedProfileCheck(before, held.meta), "unchanged");
+  assert.equal(sameProfileChange(held.meta, await profileMeta(before, body)), true);
+  assert.deepEqual(await scrubbedProfileMeta({ body: "3 place Bellecour" }), {}, "an unreadable entry keeps nothing in clear either");
+  assert.equal(await scrubbedProfileMeta(held.meta), held.meta);
+  assert.match(readFileSync(new URL("../components/operations.ts", import.meta.url), "utf8"), /void operations\.convert\("profile:", scrubbedProfileMeta\);/);
 });
 
 test("a sending entry restored after a reload re-renders once its two minutes pass, so its sheet turns uncertain", (t) => {

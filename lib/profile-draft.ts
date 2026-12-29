@@ -12,6 +12,23 @@ export function draftOf(profile: Profile): Draft {
   return { firstName: formatName(profile.firstName), lastName: formatName(profile.lastName), address: profile.address ?? "", complement: profile.addressComplement ?? "", zipCode: profile.zipCode ?? "", city: profile.city ?? "", country: profile.country ?? "FR", phone: profile.phoneNumber ?? "" };
 }
 
+export function rebaseDraft(draft: Draft, from: Profile, to: Profile): Draft {
+  if (from === to) return draft;
+  const before = draftOf(from);
+  const next = draftOf(to);
+  for (const key of Object.keys(next) as (keyof Draft)[]) if (draft[key] !== before[key]) next[key] = draft[key];
+  return next;
+}
+
+export function dropSent(draft: Draft, sent: ProfileBody, profile: Profile): Draft {
+  const shown = draftOf(profile);
+  const next = { ...draft };
+  for (const key of ["firstName", "lastName", "zipCode", "city", "country"] as const) if (sent[key] !== undefined) next[key] = shown[key];
+  if (sent.address !== undefined) { next.address = shown.address; next.complement = shown.complement; }
+  if (sent.phoneNumber !== undefined) next.phone = shown.phone;
+  return next;
+}
+
 const nameError = (field: unknown) => `Ce ${field === "firstName" ? "prénom" : "nom"} n’est pas valide. Utilisez uniquement des lettres, des espaces, des apostrophes et des traits d’union, avec ${NAME_MAX} caractères au plus.`;
 
 export function changesOf(profile: Profile, draft: Draft): { body: ProfileBody } | { error: string } | null {
@@ -30,7 +47,7 @@ export function changesOf(profile: Profile, draft: Draft): { body: ProfileBody }
   }
   if (changed(trimmed.zipCode, profile.zipCode)) body.zipCode = trimmed.zipCode;
   if (changed(trimmed.city, profile.city)) body.city = trimmed.city;
-  if (changed(draft.country, profile.country)) body.country = draft.country;
+  if (draft.country !== draftOf(profile).country) body.country = draft.country;
   const phone = normalizePhone(draft.phone, draft.country);
   if (phone !== (profile.phoneNumber ?? "") && draft.phone.trim() !== (profile.phoneNumber ?? "")) body.phoneNumber = phone;
   if (!Object.keys(body).length) return null;

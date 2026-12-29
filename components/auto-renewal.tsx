@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 import { z } from "zod";
 import { autoRenewalResultSchema, type AutoRenewalResult } from "@/lib/renewal-models";
 import type { Outcome } from "@/lib/models";
-import { UNCERTAIN, isUncertain, networkFailure } from "@/lib/outcome";
+import { UNCERTAIN, UNVERIFIED, isUncertain, networkFailure } from "@/lib/outcome";
 import { ACCOUNT_HEADER, blockedMessage, runOnce, settleHeld } from "@/lib/operations";
 import { sessionGate } from "@/lib/session-gate";
 import { renewalCheck } from "@/lib/checks";
@@ -25,6 +25,7 @@ export function AutoRenewal({ subscriptionId, account, value, allowed, onSaved }
   const [refusal, setFailure] = useState<Outcome | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
+  const [unverified, setUnverified] = useState(false);
   const [saved, setSaved] = useState<AutoRenewalResult | null>(null);
   const titleId = useId();
   const actual = saved ? saved.autoRenewal : value;
@@ -53,21 +54,23 @@ export function AutoRenewal({ subscriptionId, account, value, allowed, onSaved }
     }, { keep: true, meta: { wanted: next ? 1 : 0 } });
     if (!stamp.live()) return;
     if (typeof outcome === "string") { const message = blockedMessage(outcome, operations.get(operationKey) !== null); if (message) setNotice(message); return; }
-    if (!outcome.ok) { if (isUncertain(outcome)) await resolve(); else setFailure(outcome); return; }
+    if (!outcome.ok) { if (isUncertain(outcome)) await resolve(false); else setFailure(outcome); return; }
     setSaved({ autoRenewal: null, autoRenewalAllowed: false, verified: false, ...outcome });
     setAsking(false);
     onSaved();
   }
 
-  async function resolve() {
+  async function resolve(asked = true) {
     if (!operationKey || !subscriptionId || checking) return;
     const stamp = sessionGate.stamp();
+    setUnverified(false);
     setChecking(true);
     const settled = await settleHeld(operations, operationKey, async (held) => renewalCheck(await readDashboard(digest), subscriptionId, held.meta.wanted === 1));
     setChecking(false);
     if (!stamp.live()) return;
     if (settled?.kind === "refused") setFailure(settled.outcome);
     else if (settled?.kind === "done") { setAsking(false); onSaved(); }
+    else if (settled) setUnverified(asked);
   }
 
   function close() {
@@ -76,7 +79,7 @@ export function AutoRenewal({ subscriptionId, account, value, allowed, onSaved }
 
   return <div className="setting-row renewal-setting">
     <div><span className="metric-label">Renouvellement automatique</span><strong className="setting-value">{actual === null ? "Indisponible pour le moment" : actual ? "Activé" : "Désactivé"}</strong></div>
-    {canChange && subscriptionId && actual !== null ? <button type="button" role="switch" className="switch" aria-checked={actual} aria-label="Renouvellement automatique" onClick={() => { setFailure(null); setNotice(null); setAsking(true); }}/> : null}
+    {canChange && subscriptionId && actual !== null ? <button type="button" role="switch" className="switch" aria-checked={actual} aria-label="Renouvellement automatique" onClick={() => { setFailure(null); setNotice(null); setUnverified(false); setAsking(true); }}/> : null}
     {asking ? <Modal titleId={titleId} onClose={close}>
       <div className="modal-heading">
         <h2 id={titleId}>{next ? "Activer le renouvellement automatique ?" : "Désactiver le renouvellement automatique ?"}</h2>
@@ -85,7 +88,7 @@ export function AutoRenewal({ subscriptionId, account, value, allowed, onSaved }
       {next ? <div className="write-question"><p>Votre abonnement sera renouvelé et facturé à son échéance.</p></div> : null}
       {failure ? <>
         <p className="form-error" role="alert">{failure.message}</p>
-        {uncertain ? <p className="uncertain-note">{UNCERTAIN}</p> : null}
+        {uncertain ? unverified ? <p className="uncertain-note" role="alert">{UNVERIFIED}</p> : <p className="uncertain-note">{UNCERTAIN}</p> : null}
       </> : null}
       {notice ? <p className="form-error" role="alert">{notice}</p> : null}
       <div className="modal-actions">{uncertain && failure ? <><Button variant="ghost" disabled={checking} onClick={close}>Fermer</Button><Button variant="secondary" pending={checking} onClick={() => void resolve()}>Vérifier</Button></>

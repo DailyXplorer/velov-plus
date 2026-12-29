@@ -15,8 +15,8 @@ import { type AutoSpendResult, type BookBody, type BookResult, type Bike, type B
 import { API, BASE, BROWSER_AGENT, bookingRows, lenient, normalizeTrip, patchAutoRenewal, patchAutoSpend, patchProfile, postBooking, postPeriodReport, postRating, postRelease, putStationBookmark, rawBooking, rawTrip, refusal, utcDate } from "./cyclocity";
 import { VelovError } from "./auth-protocol";
 import { memo } from "./memo";
-import { type TripCheck, latestFinished } from "./trip-end";
-import { buildStats, collectPages, statsTtl, type Stats } from "./stats";
+import { RECENT_TRIPS, type TripCheck, latestFinished } from "./trip-end";
+import { PARTIAL_TTL, buildStats, collectPages, type Stats } from "./stats";
 import { type RewardsHistory, historySince, signedAmount } from "./operations";
 import { appToken, fetchTransient, getStations, getWithAppToken } from "./upstream";
 import { type Session, beforeSend } from "./session";
@@ -48,6 +48,7 @@ async function read<T>(path: string, schema: z.ZodType<T>, session: Session, acc
   return schema.parse(value);
 }
 
+const PAST_TRIPS = "status=FINISHED&status=ERROR&status=REVERSED";
 const reasons: Record<string, string> = { RATE_BIKE: "Vélo évalué", START_STATION_FULL: "Départ d’une station pleine", END_STATION_EMPTY: "Arrivée dans une station vide", TRIP_BONUS: "Bonus de trajet", START_TRIP_OVERFLOW: "Départ en station virtuelle", REDUCTION: "Réduction sur un trajet", BIKE_BOOKING: "Réservation d’un vélo", PROMOCODE: "Invitation d’un proche" };
 
 function normalizeBike(value: z.infer<typeof rawBike>): Bike {
@@ -196,17 +197,16 @@ export async function unlockBike(session: Session, body: UnlockBody): Promise<Un
   return { ...outcome, ongoing: ongoing?.map((trip) => normalizeTrip(trip, stations)) ?? null };
 }
 
-export async function getTripCheck(session: Session): Promise<TripCheck> {
+export async function getTripCheck(session: Session, historyToo = false): Promise<TripCheck> {
   const account = `/accounts/${await accountIdOf(session)}`;
   const trips = (path: string) => read(`${account}/${path}`, z.array(rawTrip), session, "application/vnd.trip.v6+json");
   const ongoing = await trips("trips/ongoing").catch((error) => { if (error instanceof VelovError && error.code === "expired") throw error; return null; });
-  if (ongoing === null || ongoing.length) {
-    const stations = ongoing?.length ? await stationsByNumber() : new Map<number, Station>();
-    return { ongoing: ongoing?.map((trip) => normalizeTrip(trip, stations)) ?? null, latest: null };
-  }
-  const [history, stations] = await Promise.all([trips("trips?status=FINISHED").catch(() => null), stationsByNumber()]);
-  if (!history) return { ongoing: null, latest: null };
-  return { ongoing: [], latest: latestFinished(history.map((trip) => normalizeTrip(trip, stations))) };
+  if (ongoing === null) return { ongoing: null, latest: null };
+  const [history, stations] = await Promise.all([ongoing.length && !historyToo ? null : trips(`trips?${PAST_TRIPS}`).catch(() => null), stationsByNumber()]);
+  const riding = ongoing.map((trip) => normalizeTrip(trip, stations));
+  if (!history) return { ongoing: riding.length ? riding : null, latest: null };
+  const finished = history.map((trip) => normalizeTrip(trip, stations)).sort((left, right) => (right.endedAt ?? right.startedAt ?? "").localeCompare(left.endedAt ?? left.startedAt ?? ""));
+  return { ongoing: riding, latest: latestFinished(finished), recent: finished.slice(0, RECENT_TRIPS) };
 }
 
 export async function rateTrip(session: Session, tripId: string, body: RateBody): Promise<Outcome> {
@@ -251,10 +251,10 @@ export async function getDashboard(session: Session): Promise<Dashboard> {
     read(account, rawProfile, session, "application/vnd.account.v4+json"),
     optional(read(`${account}/rewards`, rawRewards, session, "application/vnd.rewards.v5+json"), null, "Le solde de points est momentanément indisponible."),
     optional(read(`${account}/subscriptions?periods=CURRENT&typeList=ST&typeList=LT&isLocked=false`, z.array(rawSubscription), session, "application/vnd.subscription.v6+json"), null, "L’abonnement n’a pas pu être actualisé."),
-    optional(read(`${account}/trips?status=FINISHED&status=ERROR&status=REVERSED`, z.array(rawTrip), session, "application/vnd.trip.v6+json"), null, "L’historique des trajets est momentanément indisponible."),
+    optional(read(`${account}/trips?${PAST_TRIPS}`, z.array(rawTrip), session, "application/vnd.trip.v6+json"), null, "L’historique des trajets est momentanément indisponible."),
     optional(read(`${account}/trips/ongoing`, z.array(rawTrip), session, "application/vnd.trip.v6+json"), null, "Le trajet en cours n’a pas pu être vérifié."),
     optional(read(`${account}/payment`, z.object({ paymentValid: z.boolean() }), session, "application/vnd.payment.v3+json"), null, "Le moyen de paiement n’a pas pu être vérifié."),
-    optional(read(`${account}/rewards/history?page=0`, z.object({ content: z.array(rawMovement) }), session, "application/vnd.rewards.v5+json"), { content: [] }, "L’historique des points est momentanément indisponible."),
+    optional(read(`${account}/rewards/history?page=0`, z.object({ content: z.array(rawMovement) }), session, "application/vnd.rewards.v5+json"), null, "L’historique des points est momentanément indisponible."),
     optional(offers("all", () => read("/offers", z.array(offerSchema), session, "application/vnd.offer.v2+json")), [], "Le nom de la formule n’a pas pu être actualisé."),
     optional(rules("all", () => read("/rewards/configurations", z.array(ruleSchema), session, "application/vnd.rewards.v5+json")), [], "Les règles de fidélité n’ont pas pu être actualisées."),
     optional(getStations(), { stations: [], updatedAt: new Date().toISOString() }, "Les noms des stations sont momentanément indisponibles."),
@@ -273,7 +273,7 @@ export async function getDashboard(session: Session): Promise<Dashboard> {
     },
     rewards: {
       balance: rewards?.balance ?? null, total: rewards ? rewards.total ?? rewards.balance : null, autoSpend: rewards ? rewards.autoSpend ?? false : null,
-      movements: movements.content.map((movement) => ({ id: movement.id, date: utcDate(movement.createdAt), label: reasons[movement.reason ?? ""] ?? "Mouvement de points", amount: movement.amount * (movement.direction === "DEBIT" ? -1 : 1) })),
+      movements: movements?.content.map((movement) => ({ id: movement.id, date: utcDate(movement.createdAt), label: reasons[movement.reason ?? ""] ?? "Mouvement de points", amount: movement.amount * (movement.direction === "DEBIT" ? -1 : 1) })) ?? null,
       rules: ruleList.filter((rule) => rule.enable && reasons[rule.name]).map((rule) => ({ name: rule.name, label: reasons[rule.name], points: rule.reward, kind: rule.type === "RULE" ? "earn" : "spend" }))
     },
     subscription: !subscriptions ? "unavailable" : currentSubscription ? { id: currentSubscription.id ?? null, autoRenewal: period?.renewalDetails?.autoRenewalValue ?? null, autoRenewalAllowed: period?.renewalDetails?.autoRenewalBtn === true, title: offerList.find((offer) => offer.id === period?.offerId)?.title ?? (currentSubscription.type === "LT" ? "Abonnement longue durée" : "Ticket Vélo’v"), type: currentSubscription.type, validUntil: utcDate(period?.validityEnd), active: !currentSubscription.isLocked } : null,
@@ -337,12 +337,12 @@ export async function consumePromoCode(session: Session, expectedCost: number) {
 }
 
 const TRIP_PAGE_SIZE = 100;
-const stats = memo<Stats>(statsTtl);
+const stats = memo<Stats>((value) => value.complete ? 0 : PARTIAL_TTL);
 
-export function getStats(session: Session): Promise<Stats> {
-  return stats(session.email, async () => {
+export function getStats(session: Session, forgottenAt = 0): Promise<Stats> {
+  return stats(`${session.email}:${forgottenAt}`, async () => {
     const account = `/accounts/${await accountIdOf(session)}`;
-    const history = await collectPages((page) => read(`${account}/trips?status=FINISHED&status=ERROR&status=REVERSED&page=${page}&size=${TRIP_PAGE_SIZE}`, z.array(rawTrip), session, "application/vnd.trip.v6+json"), (trip) => trip.id);
+    const history = await collectPages((page) => read(`${account}/trips?${PAST_TRIPS}&page=${page}&size=${TRIP_PAGE_SIZE}`, z.array(rawTrip), session, "application/vnd.trip.v6+json"), (trip) => trip.id);
     const movements = await collectPages((page) => read(`${account}/rewards/history?page=${page}`, z.object({ content: z.array(rawMovement) }), session, "application/vnd.rewards.v5+json").then((value) => value.content), (movement) => movement.id).catch(() => null);
     const balance = await read(`${account}/rewards`, rawRewards, session, "application/vnd.rewards.v5+json").then((value) => value.balance, () => null);
     const stationList = await getStations().then((value) => value.stations, () => []);

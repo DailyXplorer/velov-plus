@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Outcome } from "@/lib/models";
 import { ACCOUNT_HEADER, blockedMessage, runOnce, settleHeld } from "@/lib/operations";
-import { isUncertain } from "@/lib/outcome";
+import { SESSION_RENEWED, isUncertain } from "@/lib/outcome";
 import { sendInvitation, sendPromoCode } from "@/lib/promo-client";
 import type { PromoResult } from "@/lib/promo-models";
 import { deferPromoCode, preparePromoStorage, promoKey, readPromoCodes, removePromoCode, savePromoCode, type SavedPromo } from "@/lib/promo-storage";
@@ -15,7 +15,7 @@ import { operations, useOperation } from "./operations";
 export type Prepared = { ready: true } | { ready: false; failure: Outcome | null; notice: string | null };
 const stopped: Prepared = { ready: false, failure: null, notice: null };
 
-export function useSecondRide({ digest, wanted, onSpent, onExpired }: { digest: string | null; wanted: boolean; onSpent: () => void; onExpired: () => void }) {
+export function useSecondRide({ digest, wanted, onSpent, recheck }: { digest: string | null; wanted: boolean; onSpent: () => void; recheck: () => Promise<unknown> }) {
   const inviteKey = `invite:${digest}`;
   const ticketKey = `ticket:${digest}`;
   const storageKey = promoKey(digest ?? "");
@@ -54,8 +54,10 @@ export function useSecondRide({ digest, wanted, onSpent, onExpired }: { digest: 
       setStatus(next);
       setFailed(false);
     } catch (error) {
+      if (live() && error instanceof ApiError && error.status === 401) await recheck();
       if (!live()) return;
-      if (error instanceof ApiError && error.status === 401) onExpired(); else { setStatus(null); setFailed(true); }
+      setStatus(null);
+      setFailed(true);
     } finally {
       if (mounted.current) setLoading(false);
     }
@@ -86,9 +88,10 @@ export function useSecondRide({ digest, wanted, onSpent, onExpired }: { digest: 
   async function steps(chosen: Pass): Promise<Prepared> {
     const stamp = sessionGate.stamp();
     const live = () => stamp.live() && mounted.current;
-    const refused = (failure: Outcome | null, notice: string | null = null): Prepared => {
-      if (failure?.httpStatus === 401) { onExpired(); return stopped; }
-      return { ready: false, failure, notice };
+    const refused = async (failure: Outcome | null, notice: string | null = null): Promise<Prepared> => {
+      if (failure?.httpStatus === 401) await recheck();
+      if (!live()) return stopped;
+      return { ready: false, failure: failure?.code === "expired" ? { ...failure, message: SESSION_RENEWED } : failure, notice };
     };
     let code = chosen.kind === "code" ? chosen.code : null;
     let kept = true;

@@ -88,7 +88,7 @@ test("F2: an unreadable booking row or root is never an empty list", () => {
   assert.deepEqual(bookingRows(null), []);
   assert.deepEqual(bookingRows([]), []);
   assert.equal(bookingRows([{ id: "b1", stationNumber: 1001, bikeId: "x" }])[0].id, "b1");
-  assert.equal(bookingCheck(null, 42), "unknown");
+  assert.equal(bookingCheck(null, 42, 0), "unknown");
   assert.match(source("lib/velov.ts"), /const bookings = bookingRows\(await read\(`\/accounts\/\$\{accountId\}\/bookings`, z\.unknown\(\), session, "\*\/\*"\)\);/);
 });
 
@@ -212,10 +212,10 @@ test("a late « Trajet terminé », a pending unlock or a write callback never r
     assert.match(body, /setUnlocking\(null\);/, name);
   }
   const dialog = source("components/account-actions.tsx");
-  assert.match(dialog, /if \(outcome\.ok\) \{ if \(stamp\.live\(\)\) \{ onDone\(\); onClose\(\); \} \}/);
-  assert.match(dialog, /if \(settled\?\.kind === "done" && stamp\.live\(\)\) \{ onDone\(\); onClose\(\); \}/);
+  assert.match(dialog, /if \(outcome\.ok\) \{ if \(stamp\.live\(\)\) \{ onDone\(meta\); onClose\(\); \} \}/);
+  assert.match(dialog, /if \(settled\?\.kind === "done" && stamp\.live\(\)\) \{ onDone\(held\?\.meta \?\? meta\); onClose\(\); \}/);
   const actions = source("components/bike-actions.tsx");
-  assert.equal(actions.match(/if \(!stamp\.live\(\)\) return/g)?.length, 3, "the invitation, send and verify all drop a result from another session");
+  assert.equal(actions.match(/if \(!stamp\.live\(\)\) return/g)?.length, 4, "the invitation, send, before and after it reads the account again, and verify drop a result from another session");
   assert.match(source("lib/session-gate.ts"), /export const sessionGate = createSessionGate\(\);/);
 });
 
@@ -229,9 +229,9 @@ test("every account read carries the session signal, so a logout aborts it befor
   assert.match(getJson, /export function accountJson<T>\(url: string, schema: z\.ZodType<T>, unavailable: string, headers\?: Record<string, string>\) \{\n  return getJson\(url, schema, unavailable, sessionGate\.stamp\(\)\.signal, headers\);/);
   assert.match(getJson, /return accountJson\("\/api\/dashboard"/);
   assert.ok(getJson.indexOf("if (signal?.aborted)") >= 0 && getJson.indexOf("if (signal?.aborted)") < getJson.indexOf("await fetch(url"), "an aborted stamp sends nothing");
-  assert.match(source("components/stats.tsx"), /accountJson\("\/api\/stats", statsSchema, unavailable\)/);
-  assert.match(source("components/bike-actions.tsx"), /bookingCheck\(await accountJson\("\/api\/bookings"/);
-  assert.match(source("components/bike-actions.tsx"), /unlockCheck\(await accountJson\("\/api\/trips\/current"/);
+  assert.match(source("components/stats.tsx"), /accountJson\(cache\.path\(\), statsSchema, unavailable, \{ \[ACCOUNT_HEADER\]: await accountDigest\(account\) \}\)/);
+  assert.match(source("components/bike-actions.tsx"), /\(\) => accountJson\("\/api\/bookings"/);
+  assert.match(source("components/bike-actions.tsx"), /\(\) => accountJson\("\/api\/trips\/current\?history=1"/);
   assert.match(source("components/invite-friend.tsx"), /await accountJson\(`\/api\/account\/rewards/);
 });
 
