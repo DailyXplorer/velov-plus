@@ -57,7 +57,7 @@ test("an answered renewal rereads the actual state, counts only once it shows th
   const unknown = await completeRenewalChange(write, async () => { reads++; throw new Error("No reply"); }, true);
   assert.deepEqual([writes, reads, unknown.ok, isUncertain(unknown), unknown.autoRenewal, unknown.verified], [3, 3, false, true, null, false]);
   const component = readFileSync("components/auto-renewal.tsx", "utf8");
-  assert.match(component, /if \(!outcome\.ok\) \{[^\n]*\}\n    setSaved\(\{ autoRenewal: null, autoRenewalAllowed: false, verified: false, \.\.\.outcome \}\);\n    setAsking\(false\);/, "an unverified success shows the state as unknown, with no toggle, until the next read");
+  assert.match(component, /if \(!outcome\.ok\) \{[^\n]*\}\n    const \{ autoRenewal, autoRenewalAllowed \} = \{ autoRenewal: null, autoRenewalAllowed: false, \.\.\.outcome \};\n    setQuestion\(null\);\n    onChanged\(autoRenewal, autoRenewalAllowed\);/, "an unverified success shows the state as unknown, with no toggle, until the next read");
   const rejected = await completeRenewalChange(() => patchAutoRenewal(auth, recorder(400).send), async () => { throw new Error("Must not read after refusal"); }, true);
   assert.equal(rejected.ok, false);
 });

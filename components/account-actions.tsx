@@ -8,11 +8,11 @@ import { type Draft, changesOf, countries, countryName, draftOf, dropSent, rebas
 import { type Check, UNCERTAIN, UNVERIFIED, isUncertain, networkFailure, technicalLine } from "@/lib/outcome";
 import { journal } from "@/lib/journal";
 import { favoriteSaved, favoriteUnsure, toaster } from "@/lib/toast";
-import { ACCOUNT_HEADER, type Operation, accountDigest, blockedMessage, runOnce, settleHeld } from "@/lib/operations";
+import { ACCOUNT_HEADER, type Operation, accountDigest, blockedMessage, runOnce, settleHeld, onceHeader } from "@/lib/operations";
 import { sessionGate } from "@/lib/session-gate";
 import { autoSpendCheck, favoriteCheck, profileMeta, sameProfileChange, storedProfileCheck } from "@/lib/checks";
 import { readDashboard } from "./get-json";
-import { operations, useAccountKey, useHeldBack, useOperation, useSending } from "./operations";
+import { operations, useAccountKey, useHeldBack, useOperation, useSending, useSettledPause } from "./operations";
 import { topModal } from "./toast";
 import { Button, FavoriteToggle, Modal, SelectField } from "./ui";
 
@@ -24,7 +24,7 @@ async function sendWrite(url: string, method: "POST" | "PATCH" | "DELETE", accou
   let response: Response;
   const startedAt = Date.now();
   try {
-    response = await fetch(url, { method, headers: { ...(account ? { [ACCOUNT_HEADER]: account } : {}), ...(body === undefined ? {} : { "Content-Type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(40_000) });
+    response = await fetch(url, { method, headers: { ...onceHeader(), ...(account ? { [ACCOUNT_HEADER]: account } : {}), ...(body === undefined ? {} : { "Content-Type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(40_000) });
   } catch (error) {
     return { outcome: networkFailure("Le serveur ne répond pas. La modification a peut-\u2060être été prise en compte.", error, startedAt), data: null };
   }
@@ -50,6 +50,7 @@ function ConfirmDialog({ title, children, operationKey, meta, run, check, onDone
   const uncertain = operation?.status === "uncertain" ? operation.outcome ?? failure(0, "network", UNVERIFIED) : null;
   const shown = uncertain ?? (step.kind === "failed" ? step.outcome : null);
   const busy = sending && sendingHere || checking;
+  const justSettled = useSettledPause(uncertain && operation ? operation.id : null);
   const heldByPage = useSending();
   useHeldBack(busy && !heldByPage);
 
@@ -67,7 +68,7 @@ function ConfirmDialog({ title, children, operationKey, meta, run, check, onDone
   }
 
   async function confirm() {
-    if (!operationKey) return;
+    if (!operationKey || justSettled()) return;
     setStep({ kind: "confirm" });
     const stamp = sessionGate.stamp();
     const outcome = await runOnce(operations, operationKey, run, { keep: true, meta });

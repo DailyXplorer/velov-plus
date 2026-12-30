@@ -7,7 +7,7 @@ import { ACCOUNT_HEADER, ACTION_TIMEOUT } from "../lib/operations.ts";
 import { isUncertain } from "../lib/outcome.ts";
 import { sendInvitation, sendPromoCode } from "../lib/promo-client.ts";
 import { deferPromoCode, readPromoCodes, removePromoCode, savePromoCode } from "../lib/promo-storage.ts";
-import { type InvitationStatus, canConfirm, passFor, passNote } from "../lib/second-ride.ts";
+import { type InvitationStatus, canConfirm, passFor, passNote, refusedInvitation } from "../lib/second-ride.ts";
 
 const original = globalThis.fetch;
 beforeEach(() => { globalThis.fetch = (() => { throw new Error("Real network forbidden"); }) as typeof fetch; });
@@ -92,12 +92,6 @@ test("after a refusal the screen says what the next try would use, and a pass th
   assert.match(actions, /setFailure\(prepared\.failure\); void second\.load\(\);/, "the price and the invitations are read again");
 });
 
-test("a click on « Vérifier » that lands as the check settles never sends a new unlock", () => {
-  const actions = readFileSync("components/bike-actions.tsx", "utf8");
-  assert.match(actions, /useEffect\(\(\) => uncertainId \? \(\) => \{ settledAt\.current = Date\.now\(\); \} : undefined, \[uncertainId\]\);/);
-  assert.match(actions, /async function send\(action: Action\) \{\n\s+if \(Date\.now\(\) - settledAt\.current < SETTLED_PAUSE\) return;/);
-});
-
 test("a session renewed while the invitation is read or used leaves a way to try again", () => {
   const ride = readFileSync("components/second-ride.ts", "utf8");
   assert.match(ride, /if \(live\(\) && error instanceof ApiError && error\.status === 401\) await recheck\(\);\n\s+if \(!live\(\)\) return;\n\s+setStatus\(null\);\n\s+setFailed\(true\);/);
@@ -111,4 +105,10 @@ test("the unlock goes: invitation first, release only once it is ready, one bike
   assert.equal(send.match(/sendBikeAction\(/g)?.length, 1);
   assert.ok(send.indexOf('if (action === "unlock" && second.failed) { void second.load(); return; }') < send.indexOf("sendBikeAction("), "an offer that could not be read is read again, never skipped");
   assert.match(bike, /onSpent: \(\) => account\?\.spent\(\)/);
+});
+
+test("a passing refusal of the account, the rights or the rate says nothing about the invitation", () => {
+  const refused = (httpStatus: number) => refusedInvitation({ ok: false, httpStatus, transactionState: null, code: "upstream.refused", message: null, detail: null });
+  for (const status of [401, 403, 429]) assert.equal(refused(status), null, String(status));
+  assert.equal(refused(400), "other");
 });

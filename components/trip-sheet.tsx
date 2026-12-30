@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useEffect, useState } from "react";
+import { type KeyboardEvent, useContext, useEffect, useState } from "react";
 import { BicycleIcon, CaretDownIcon, CaretRightIcon, CheckIcon, CopyIcon, EnvelopeSimpleIcon, LightningIcon, SendIcon, StarIcon, XIcon } from "./icons";
 import { writeAboutTrip } from "./contact-support";
 import { type Outcome, type Trip, canRate, formatCountSans, formatDate, formatDuration, formatPrice } from "@/lib/models";
@@ -11,7 +11,7 @@ import { ratingCheck } from "@/lib/checks";
 import { blockedMessage, runOnce, settleHeld } from "@/lib/operations";
 import { sessionGate } from "@/lib/session-gate";
 import { readDashboard } from "./get-json";
-import { operations, useAccountKey, useOperation, useSending } from "./operations";
+import { operations, useAccountKey, useOperation, useSending, useSettledPause } from "./operations";
 import { BookingsContext } from "./bike-actions";
 import { formatDistance } from "@/lib/geo";
 import { Button, Eyebrow, Modal, TextButton } from "./ui";
@@ -67,8 +67,25 @@ function RateBike({ trip, bikeNumber, onLater, onRated }: { trip: Trip; bikeNumb
   const failure = operation ? operation.outcome : refused;
   const sending = operation?.status === "sending";
   const uncertain = operation?.status === "uncertain";
+  const justSettled = useSettledPause(operation && uncertain ? operation.id : null);
+
+  function chooseByArrow(event: KeyboardEvent<HTMLButtonElement>, from: Stars) {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const next = (starNumbers.indexOf(from) + step + starNumbers.length) % starNumbers.length;
+    event.currentTarget.parentElement?.querySelectorAll("button")[next]?.focus();
+    choose(starNumbers[next]);
+  }
+
+  function choose(value: Stars) {
+    setStars(value);
+    setRefused(null);
+    setNotice(null);
+  }
 
   async function submit(picked: Stars) {
+    if (justSettled()) return;
     setRefused(null);
     setNotice(null);
     if (!rateKey || !digest) return;
@@ -106,7 +123,7 @@ function RateBike({ trip, bikeNumber, onLater, onRated }: { trip: Trip; bikeNumb
       <div className="trip-rate-stars" role="radiogroup" aria-labelledby="trip-rate-title">
         {starNumbers.map((value) => (
           <button key={value} type="button" role="radio" aria-checked={stars === value} aria-label={`${value} étoile${value > 1 ? "s" : ""} sur 5 · ${starLabels[value]}`}
-            className={`trip-rate-star${stars != null && value <= stars ? " is-on" : ""}`} disabled={operation !== null} onClick={() => { setStars(value); setRefused(null); setNotice(null); }}>
+            className={`trip-rate-star${stars != null && value <= stars ? " is-on" : ""}`} disabled={operation !== null} tabIndex={value === (stars ?? 1) ? 0 : -1} onKeyDown={(event) => chooseByArrow(event, value)} onClick={() => choose(value)}>
             <StarIcon size={34} weight={stars != null && value <= stars ? "fill" : "light"} aria-hidden="true"/>
           </button>
         ))}

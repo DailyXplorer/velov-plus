@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode, type Ref, type SyntheticEvent } from "react";
 import { ArrowRightIcon, CaretRightIcon, type Icon, SpinnerGapIcon, StarIcon } from "./icons";
 import { type LoadError, formatDate } from "@/lib/models";
 
@@ -16,6 +16,10 @@ export function Button({ variant = "primary", pending = false, className = "", c
       {pending ? <SpinnerGapIcon size={18} className="button-spinner spin" aria-hidden="true"/> : null}
     </button>
   );
+}
+
+export function focusIfLost(element: HTMLElement | null) {
+  if (element && (!document.activeElement || document.activeElement === document.body)) element.focus({ preventScroll: true });
 }
 
 export function TextButton({ children, onClick }: { children: ReactNode; onClick: () => void }) {
@@ -191,10 +195,24 @@ export function SectionHeading({ title, children }: { title: string; children?: 
   return <div className="section-heading"><h2>{title}</h2>{children}</div>;
 }
 
+let lockedBy = 0;
+let unlockedOverflow = "";
+
+function lockScroll() {
+  if (!lockedBy) unlockedOverflow = document.body.style.overflow;
+  lockedBy += 1;
+  document.body.style.overflow = "hidden";
+  return () => {
+    lockedBy -= 1;
+    if (!lockedBy) document.body.style.overflow = unlockedOverflow;
+  };
+}
+
 export function Modal({ children, titleId, onClose, className = "" }: { children: ReactNode; titleId: string; onClose: () => void; className?: string }) {
   const element = useRef<HTMLDialogElement>(null);
   const closing = useRef(onClose);
   const left = useRef(false);
+  const pressedOutside = useRef(false);
   useEffect(() => { closing.current = onClose; if (left.current && !element.current?.getClientRects().length) onClose(); });
   useEffect(() => {
     const leave = () => { left.current = true; closing.current(); };
@@ -204,18 +222,26 @@ export function Modal({ children, titleId, onClose, className = "" }: { children
   useEffect(() => {
     const dialog = element.current;
     const previous = document.activeElement;
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const unlockScroll = lockScroll();
     dialog?.showModal();
     return () => {
       dialog?.close();
-      document.body.style.overflow = overflow;
+      unlockScroll();
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
     };
   }, []);
+
+  function reopenWhenBrowserForcedItShut(event: SyntheticEvent<HTMLDialogElement>) {
+    const dialog = event.currentTarget;
+    if (event.target !== dialog || dialog.open || !dialog.isConnected) return;
+    dialog.showModal();
+    onClose();
+  }
+
   return (
-    <dialog className={`modal ${className}`} ref={element} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); onClose(); }}
-      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <dialog className={`modal ${className}`} ref={element} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); onClose(); }} onClose={reopenWhenBrowserForcedItShut}
+      onPointerDown={(event) => { pressedOutside.current = event.target === event.currentTarget; }}
+      onClick={(event) => { if (event.target === event.currentTarget && pressedOutside.current) onClose(); }}>
       <div className="modal-content">{children}</div>
     </dialog>
   );

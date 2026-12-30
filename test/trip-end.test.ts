@@ -427,7 +427,7 @@ test("a ride still listed is not over, and the ride of another bike is not this 
 
 test("each ride has its own sheet, one after the other, and none comes back once closed", () => {
   const companion = readFileSync("components/companion.tsx", "utf8");
-  assert.match(companion, /const announce = useCallback\(\(trip: Trip\) => \{ if \(!wasDismissed\(browserStorage\(\), trip\.id\)\) setEnded\(\(trips\) => trips\.some\(\(item\) => item\.id === trip\.id\) \? trips : \[\.\.\.trips, trip\]\); \}, \[\]\);/);
+  assert.match(companion, /const announce = useCallback\(\(trip: Trip\) => \{ if \(countedTrips\(\[trip\]\)\.length && !wasDismissed\(browserStorage\(\), trip\.id\)\) setEnded\(\(trips\) => trips\.some\(\(item\) => item\.id === trip\.id\) \? trips : \[\.\.\.trips, trip\]\); \}, \[\]\);/);
   assert.match(companion, /<TripEndedSheet key=\{ended\[0\]\.id\} trip=\{ended\[0\]\} onClose=\{\(\) => setEnded\(\(trips\) => trips\.filter\(\(item\) => item\.id !== ended\[0\]\.id\)\)\}\/>/, "the stars of a ride never move to the next one");
   assert.match(companion, /data\?\.trips\?\.find\(\(item\) => item\.id === tripId\) \?\? \(latest\?\.id === tripId \? latest : null\)/, "only the ride that ended is announced");
   assert.match(companion, /unlocked: \(tripId: string \| null, bikeNumber: number, sentAt\?: number\) => watch\.current\?\.follow\(tripId, bikeNumber, sentAt\)/);
@@ -782,4 +782,104 @@ test("the « Trajet terminé » greeting waits for a readable trip list instead 
   assert.deepEqual(greetingOf({ trips: [finished], ongoing: [trip("ride", null, { status: "STARTED" })] }, storage, now), { done: true, trip: null });
   assert.deepEqual(greetingOf({ trips: [finished], ongoing: [] }, storage, now), { done: true, trip: finished });
   assert.match(readFileSync("components/companion.tsx", "utf8"), /const greeting = greetingOf\(state\.data, browserStorage\(\)\);\n    greeted\.current = greeting\.done;/);
+});
+
+test("a second ride that ended while the page slept and the first went on still gets its sheet, once", async () => {
+  const h = harness();
+  const first = trip("first", null, { bikeNumber: 111, status: "STARTED", startedAt: "2026-10-29T11:50:00Z" });
+  h.watch.follow("first");
+  h.watch.follow(null, 20449);
+  await h.advance(5_000);
+  await h.setVisible(false);
+  await h.advance(12 * 60_000);
+  await h.setVisible(true);
+  await h.answer({ ongoing: [first], latest: null });
+  await h.advance(WATCH_INTERVAL);
+  await h.answer({ ongoing: [first], latest: null });
+  assert.equal(h.docked.length, 0, "the history is not read while a ride goes on");
+  const second = trip("second", "2026-10-29T12:10:00Z", { startedAt: "2026-10-29T12:00:30Z" });
+  const cancelled = trip("cancelled", "2026-10-29T12:01:00Z", { startedAt: "2026-10-29T12:00:20Z", status: "ERROR" });
+  const older = trip("older", "2026-10-29T11:40:00Z", { startedAt: "2026-10-29T11:30:00Z" });
+  const ended = { ...first, status: "FINISHED", endedAt: "2026-10-29T12:12:30Z" };
+  await h.advance(WATCH_INTERVAL);
+  await h.answer({ ongoing: [], latest: ended, recent: [ended, second, cancelled, older] });
+  assert.deepEqual(h.docked.map((item) => item.tripId).sort(), ["first", "second"]);
+  assert.equal(h.watch.active, false);
+});
+
+test("a ride the history still hides when the page wakes up gets its sheet as soon as it shows", async () => {
+  for (const late of [20_000, 60_000, 100_000]) {
+    const h = harness();
+    h.watch.follow(null, 20449);
+    await h.advance(5_000);
+    await h.setVisible(false);
+    await h.advance(15 * 60_000);
+    await h.setVisible(true);
+    const done = trip("slept", "2026-10-29T12:14:00Z", { startedAt: "2026-10-29T12:00:30Z" });
+    await h.answer({ ongoing: [], latest: null, recent: [] });
+    for (let at = WATCH_INTERVAL; at <= 3 * 60_000; at += WATCH_INTERVAL) {
+      await h.advance(WATCH_INTERVAL);
+      if (h.inFlight) await h.answer(at >= late ? { ongoing: [], latest: done, recent: [done] } : { ongoing: [], latest: null, recent: [] });
+    }
+    assert.deepEqual(h.docked.map((item) => [item.tripId, item.latest?.id]), [["slept", "slept"]], String(late));
+    assert.equal(h.watch.active, false, "the watch stops once the history has had its two minutes");
+    assert.ok(h.checks <= 8);
+  }
+});
+
+test("two bikes unlocked before the first ride is listed each get their sheet", async () => {
+  const h = harness();
+  h.watch.follow(null, 111);
+  await h.advance(15_000);
+  h.watch.follow(null, 20449);
+  await h.advance(5_000);
+  await h.setVisible(false);
+  await h.advance(14 * 60_000);
+  await h.setVisible(true);
+  const first = trip("first", "2026-10-29T12:12:00Z", { bikeNumber: 111, startedAt: "2026-10-29T12:00:10Z" });
+  const second = trip("second", "2026-10-29T12:13:00Z", { startedAt: "2026-10-29T12:00:40Z" });
+  await h.answer({ ongoing: [], latest: second, recent: [second, first] });
+  assert.deepEqual(h.docked.map((item) => item.tripId).sort(), ["first", "second"]);
+});
+
+test("an unlock no history answered yet is remembered beside a newer one", async () => {
+  const h = harness();
+  h.watch.follow("long");
+  h.watch.follow(null, 111);
+  for (let at = 0; at < 3 * 60_000; at += WATCH_INTERVAL) { await h.advance(WATCH_INTERVAL); await h.answer(riding("long")); }
+  h.watch.follow(null, 20449);
+  await h.advance(WATCH_INTERVAL);
+  const hidden = trip("hidden", "2026-10-29T12:02:00Z", { bikeNumber: 111, startedAt: "2026-10-29T12:00:10Z" });
+  await h.answer({ ...riding("long"), recent: [hidden] });
+  assert.deepEqual(h.docked.map((item) => item.tripId), ["hidden"]);
+});
+
+test("two rides that ended while the page slept each get their sheet from the first answer, with their own trip", async () => {
+  const h = harness();
+  h.watch.follow("first");
+  h.watch.follow(null, 20449);
+  await h.advance(5_000);
+  await h.setVisible(false);
+  await h.advance(12 * 60_000);
+  await h.setVisible(true);
+  const second = trip("second", "2026-10-29T12:08:00Z", { startedAt: "2026-10-29T12:00:30Z" });
+  const first = trip("first", "2026-10-29T12:10:00Z", { bikeNumber: 111, startedAt: "2026-10-29T11:50:00Z" });
+  await h.answer({ ongoing: [], latest: first, recent: [first, second] });
+  assert.deepEqual(h.docked.map((item) => [item.tripId, item.latest?.id]).sort(), [["first", "first"], ["second", "second"]]);
+});
+
+test("a watch that rested sees the end of its ride when the account is read again, even if nothing is ongoing any more", async () => {
+  const h = harness();
+  h.watch.follow("ride");
+  while (h.watch.active) { await h.advance(WATCH_INTERVAL); if (h.inFlight) await h.answer(riding("ride")); }
+  const sent = h.checks;
+  h.watch.accountRead();
+  await h.advance(0);
+  assert.equal(h.checks, sent + 1);
+  await h.answer(over("ride"));
+  assert.deepEqual(h.docked.map((item) => item.tripId), ["ride"]);
+  h.watch.accountRead();
+  await h.advance(WATCH_INTERVAL);
+  assert.equal(h.checks, sent + 1, "nothing left to follow, nothing sent");
+  assert.match(readFileSync("components/companion.tsx", "utf8"), /watch\.current\?\.accountRead\(\);/);
 });

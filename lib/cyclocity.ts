@@ -258,7 +258,7 @@ export async function patchProfile({ body, ...auth }: Auth & { body: ProfileBody
 export async function patchAutoRenewal({ subscriptionId, autoRenewal, ...auth }: Auth & { subscriptionId: string; autoRenewal: boolean }, send: typeof fetch = sendWrite): Promise<Outcome> {
   const { outcome } = await accountCall(`${accountUrl(auth.accountId)}/subscriptions/${encodeURIComponent(subscriptionId)}`, {
     method: "PATCH", headers: { "Content-Type": SUBSCRIPTION_MEDIA_TYPE }, body: JSON.stringify({ [AUTO_RENEWAL_FIELD]: autoRenewal })
-  }, auth, send, { failed: "Vélo’v n’a pas enregistré le renouvellement automatique.", proves: UNDOCUMENTED });
+  }, auth, send, { failed: "Vélo’v n’a pas enregistré le renouvellement automatique.", proves: UNDOCUMENTED, unconfirmed: "Vélo’v n’a pas confirmé la modification. Elle a peut-\u2060être été prise en compte." });
   return outcome;
 }
 

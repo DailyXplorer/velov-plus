@@ -25,6 +25,7 @@ import { TripEndedSheet } from "./trip-sheet";
 import { useStations } from "./use-stations";
 import { operations, useAccountKey, useHeldBack, useSending } from "./operations";
 import { ACCOUNT_HEADER } from "@/lib/operations";
+import { countedTrips } from "@/lib/stats";
 
 const navigation = [
   { id: "overview", label: "Vue d’ensemble", mobile: "Accueil", icon: HouseIcon },
@@ -72,7 +73,7 @@ export function Companion({ start }: { start: StartMode }) {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [unlocking, setUnlocking] = useState<Booking | null>(null);
   const [ended, setEnded] = useState<Trip[]>([]);
-  const announce = useCallback((trip: Trip) => { if (!wasDismissed(browserStorage(), trip.id)) setEnded((trips) => trips.some((item) => item.id === trip.id) ? trips : [...trips, trip]); }, []);
+  const announce = useCallback((trip: Trip) => { if (countedTrips([trip]).length && !wasDismissed(browserStorage(), trip.id)) setEnded((trips) => trips.some((item) => item.id === trip.id) ? trips : [...trips, trip]); }, []);
   const [released, setReleased] = useState<Release | null>(null);
   const [standsAsked, setStandsAsked] = useState(0);
   const [stationWanted, setStationWanted] = useState<number | null>(null);
@@ -130,7 +131,10 @@ export function Companion({ start }: { start: StartMode }) {
     } finally {
       setRefreshing(false);
     }
-  }, (data) => setState({ kind: "ready", data: { ...data, ongoing: data.ongoing?.filter((trip) => !dockedTrips.current.has(trip.id)) ?? null } })));
+  }, (data) => setState((current) => {
+    const ongoing = data.ongoing ?? (current.kind === "ready" ? current.data.ongoing : null);
+    return { kind: "ready", data: { ...data, ongoing: ongoing?.filter((trip) => !dockedTrips.current.has(trip.id)) ?? null } };
+  })));
   const loadDashboard = dashboard.request;
   const riding = state.kind === "ready" && Boolean(state.data.ongoing?.length);
   const account = useMemo(() => ({ email, bookings, riding, spent: () => { forgetStats(); void loadDashboard(); }, changed: () => { forgetStats(); void loadBookings(); }, unlocked: (tripId: string | null, bikeNumber: number, sentAt?: number) => watch.current?.follow(tripId, bikeNumber, sentAt), released: setReleased, recheck: loadDashboard }), [email, bookings, riding, loadDashboard, loadBookings]);
@@ -140,6 +144,10 @@ export function Companion({ start }: { start: StartMode }) {
     setState((current) => current.kind === "ready" ? { kind: "ready", data: change(current.data) } : current);
   }, [dashboard]);
   const setAutoSpend = useCallback((autoSpend: boolean) => patchData((data) => ({ ...data, rewards: { ...data.rewards, autoSpend } })), [patchData]);
+  const setRenewal = useCallback((autoRenewal: boolean | null, autoRenewalAllowed: boolean) => {
+    patchData((data) => data.subscription && data.subscription !== "unavailable" ? { ...data, subscription: { ...data.subscription, autoRenewal, autoRenewalAllowed } } : data);
+    void loadDashboard();
+  }, [patchData, loadDashboard]);
   const setFavorite = useCallback((number: number, favorite: boolean) => patchData((data) => {
     const others = data.profile.favorites.filter((item) => item !== number);
     return { ...data, profile: { ...data.profile, favorites: favorite ? [...others, number] : others } };
@@ -182,6 +190,7 @@ export function Companion({ start }: { start: StartMode }) {
     if (state.kind !== "ready") return;
     for (const late of lateEnds.current.shown(state.data.trips)) { forgetStats(); announce(late); }
     for (const trip of state.data.ongoing ?? []) if (!dockedTrips.current.has(trip.id)) watch.current?.follow(trip.id);
+    watch.current?.accountRead();
     if (greeted.current) return;
     const greeting = greetingOf(state.data, browserStorage());
     greeted.current = greeting.done;
@@ -342,7 +351,7 @@ export function Companion({ start }: { start: StartMode }) {
                 {page === "trips" ? <TripsPage data={state.data}/>
                     : page === "stats" ? <StatsPage account={state.data.profile.email}/>
                     : page === "points" ? <PointsPage data={state.data} onAutoSpend={setAutoSpend} onChanged={() => { forgetStats(); void loadDashboard(); }}/>
-                      : page === "account" ? <AccountPage data={state.data} onSaved={() => void loadDashboard()}/> : null}
+                      : page === "account" ? <AccountPage data={state.data} onSaved={() => void loadDashboard()} onRenewal={setRenewal}/> : null}
               </>
             )}
           </main>

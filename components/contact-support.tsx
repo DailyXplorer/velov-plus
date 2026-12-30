@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { EnvelopeSimpleIcon, SendIcon, XIcon } from "./icons";
 import { type Outcome, type Trip, formatDate, outcomeSchema } from "@/lib/models";
 import { UNCERTAIN, isUncertain, networkFailure, routeFailure } from "@/lib/outcome";
-import { ACCOUNT_HEADER, blockedMessage, runOnce } from "@/lib/operations";
+import { ACCOUNT_HEADER, blockedMessage, runOnce, onceHeader } from "@/lib/operations";
 import { sessionGate } from "@/lib/session-gate";
 import { toaster } from "@/lib/toast";
 import { contactBodySchema, contactFits, contactTrips, type ContactBody } from "@/lib/contact-models";
@@ -39,6 +39,7 @@ export function ContactSupport({ trips, account }: { trips: Trip[] | null; accou
   const [error, setError] = useState<string | null>(null);
   const [refusal, setFailure] = useState<Outcome | null>(null);
   const form = useRef<HTMLDivElement>(null);
+  const sent = useRef<string | null>(null);
   useEffect(() => {
     const take = () => {
       if (!requestedTrip) return;
@@ -55,6 +56,7 @@ export function ContactSupport({ trips, account }: { trips: Trip[] | null; accou
   const recent = contactTrips(trips, asked);
   const trip = recent.find((item) => item.id === tripId);
   const body = { complaintType: subject, message, ...(trip?.token ? { tripToken: trip.token } : {}) };
+  const typed = JSON.stringify([subject, message, tripId]);
   const failure = operation?.outcome ?? refusal;
   const sending = operation?.status === "sending";
 
@@ -70,11 +72,12 @@ export function ContactSupport({ trips, account }: { trips: Trip[] | null; accou
   async function send() {
     if (!draft || !operationKey || !digest) return;
     setFailure(null); setError(null);
+    sent.current = typed;
     const stamp = sessionGate.stamp();
     const outcome = await runOnce(operations, operationKey, async () => {
       const startedAt = Date.now();
       try {
-        const response = await fetch("/api/account/contact", { method: "POST", headers: { "Content-Type": "application/json", [ACCOUNT_HEADER]: digest }, body: JSON.stringify(draft), signal: AbortSignal.timeout(40_000) });
+        const response = await fetch("/api/account/contact", { method: "POST", headers: { "Content-Type": "application/json", [ACCOUNT_HEADER]: digest, ...onceHeader() }, body: JSON.stringify(draft), signal: AbortSignal.timeout(40_000) });
         const data: unknown = await response.json().catch(() => null);
         const parsed = outcomeSchema.safeParse(data);
         return parsed.success ? parsed.data : routeFailure(response.status, data, "La réponse de Vélo’v n’a pas pu être lue. Votre message a peut-\u2060être déjà été envoyé.");
@@ -97,7 +100,8 @@ export function ContactSupport({ trips, account }: { trips: Trip[] | null; accou
   async function writeAgain() {
     if (!operationKey || !operation) return;
     await operations.clear(operationKey, operation.id);
-    setMessage(""); setTripId("none"); setDraft(null); setStatus(false); setFailure(null); setOpen(true);
+    if (typed === sent.current) { setMessage(""); setTripId("none"); }
+    setDraft(null); setStatus(false); setFailure(null); setOpen(true);
   }
 
   return <>

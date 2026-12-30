@@ -18,7 +18,7 @@ const via = await import("../app/api/account/via/route.ts");
 const invitation = await import("../app/api/account/invitation/route.ts");
 const renewal = await import("../app/api/account/auto-renewal/route.ts");
 const { login } = await import("../lib/auth-protocol.ts");
-const { ACCOUNT_HEADER, accountDigest } = await import("../lib/operations.ts");
+const { ACCOUNT_HEADER, ONCE_HEADER, accountDigest } = await import("../lib/operations.ts");
 const { INVITATION_OFFER } = await import("../lib/guesses.ts");
 
 const ACCOUNT = "3f0b1c52-7a57-4c42-9a29-0d6f0a5f3c11";
@@ -138,6 +138,46 @@ const current1 = `/accounts/${ACCOUNT}/subscriptions?periods=CURRENT`;
 const BIKE = { id: "bike-1", number: 20449, type: "ELECTRICAL", standNumber: 12, status: "AVAILABLE", isReserved: false };
 const booked = { id: "booking-1", stationNumber: 2002, standNumber: 12, bikeId: "bike-1", endTime: "2026-10-29T12:15:00" };
 const book = async () => (await bookings.POST(await request("/api/bookings", { method: "POST", body: { stationNumber: 2002, bikeNumber: 20449 } })));
+
+test("a confirmation the browser sends again after a lost connection books once, and gets the answer of the first", async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  answerWrites(async () => { await held; return Response.json(booked, { status: 201 }); });
+  answers = { [current1]: [SUBSCRIPTION], "/stations/2002": { id: "station-1" }, "/bikes?stationNumber=2002": [BIKE] };
+  const asked = await request("/api/bookings", { method: "POST", body: { stationNumber: 2002, bikeNumber: 20449 } });
+  const send = (id: string, cookie = asked.headers.get("cookie")!) => {
+    const headers = new Headers(asked.headers);
+    headers.set(ONCE_HEADER, id);
+    headers.set("cookie", cookie);
+    return bookings.POST(new NextRequest(asked.url, { method: "POST", headers, body: JSON.stringify({ stationNumber: 2002, bikeNumber: 20449 }) }));
+  };
+  const id = "0d2c7c3e-6f0a-4f65-9a7e-6a1b8f3f2c11";
+  const both = [send(id), send(id)];
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  release();
+  const [first, second] = await Promise.all((await Promise.all(both)).map((response) => response.json()));
+  assert.equal(first.ok, true);
+  assert.deepEqual(second, first);
+  assert.deepEqual(await (await send(id)).json(), first, "a copy that arrives after the answer gets it too");
+  assert.equal(writes.length, 1);
+  await send(id, `${asked.headers.get("cookie")}; other=1`);
+  assert.equal(writes.length, 2, "an answer only goes back to the session that asked");
+  await send("5b1f0c9a-2d3e-4b7a-8c6d-7e8f9a0b1c22");
+  assert.equal(writes.length, 3, "a new confirmation is a new request");
+});
+
+test("every route that writes to the account answers a request sent twice once", () => {
+  const routes = readdirSync("app/api", { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith("route.ts") && !file.startsWith("auth/") && file !== "account/receipts/route.ts");
+  const writing = routes.map((file) => readFileSync(`app/api/${file}`, "utf8")).filter((text) => text.includes("requireSameOrigin("));
+  assert.equal(writing.length, 11);
+  for (const text of writing) {
+    assert.doesNotMatch(text, /export (async )?function (POST|PATCH|PUT|DELETE)/);
+    assert.match(text, /export const (POST|PATCH) = once\(/);
+  }
+  for (const [file, sends] of [["lib/bike-action.ts", 1], ["lib/promo-client.ts", 1], ["lib/trip-end.ts", 1], ["components/account-actions.tsx", 1], ["components/auto-renewal.tsx", 1], ["components/contact-support.tsx", 1], ["components/via-action.tsx", 1]] as const) {
+    assert.equal(readFileSync(file, "utf8").split("...onceHeader()").length - 1, sends, `${file} numbers what it sends`);
+  }
+});
 
 test("a booking leaves once, only for a free bike on a stand and an account with a subscription", async () => {
   answerWrites(() => Response.json(booked, { status: 201 }));
@@ -300,4 +340,21 @@ test("an invitation left uncertain for months can still be checked", async () =>
   const since = (at: number) => async () => (await rewards.GET(await request(`/api/account/rewards?since=${at}`))).status;
   assert.equal(await since(Date.now() - 200 * 86_400_000)(), 200);
   for (const at of [0, -1, 1.5, Date.now() + 86_400_000]) assert.equal(await since(at)(), 400, String(at));
+});
+
+test("a second bike leaves on the plan that carries no ride, the first one on the usual plan", async () => {
+  const unlock = await import("../app/api/unlock/route.ts");
+  answers = {
+    [`/accounts/${ACCOUNT}/subscriptions?periods=CURRENT`]: [{ id: "main", type: "LT", periods: [{ id: "p-1", offerId: 1 }] }, { id: "ticket", type: "ST", periods: [{ id: "p-2", offerId: INVITATION_OFFER }] }],
+    [`/accounts/${ACCOUNT}/subscriptions?periods=FUTURE`]: [],
+    [`/accounts/${ACCOUNT}/trips/ongoing`]: [{ id: "t-1", status: "STARTED", bikeNumber: 1, subscriptionId: "main", startDateTime: "2026-10-29T12:00:10" }],
+    [`/accounts/${ACCOUNT}/trips?status=FINISHED`]: []
+  };
+  answerWrites(() => Response.json({ transactionState: "OK" }));
+  for (const [second, plan] of [[false, "main"], [true, "ticket"]] as const) {
+    writes.length = 0;
+    await unlock.POST(await request("/api/unlock", { method: "POST", body: { stationNumber: 2002, standNumber: 4, bikeNumber: 1234, ...(second ? { second } : {}) } }));
+    assert.equal(writes.length, 1);
+    assert.ok(writes[0].url.endsWith(`/accounts/${ACCOUNT}/subscriptions/${plan}/trips`), writes[0].url);
+  }
 });

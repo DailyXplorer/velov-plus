@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { scrubbedProfileMeta } from "@/lib/checks";
 import { OPERATIONS_KEY, accountDigest, createOperations } from "@/lib/operations";
 
@@ -31,6 +31,14 @@ export function useHeldBack(held: boolean) {
     window.addEventListener("popstate", hold);
     return () => window.removeEventListener("popstate", hold);
   }, [held]);
+}
+
+export const SETTLED_PAUSE = 800;
+
+export function useSettledPause(checkShown: string | null) {
+  const settledAt = useRef(0);
+  useEffect(() => checkShown ? () => { settledAt.current = Date.now(); } : undefined, [checkShown]);
+  return () => Date.now() - settledAt.current < SETTLED_PAUSE;
 }
 
 export function useAccountKey(account: string) {

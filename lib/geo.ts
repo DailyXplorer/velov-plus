@@ -12,7 +12,8 @@ export function haversine(from: Point, to: Point) {
 }
 
 export function formatDistance(metres: number) {
-  if (metres < 1000) return `${Math.max(10, Math.round(metres / 10) * 10)} m`;
+  const rounded = Math.max(10, Math.round(metres / 10) * 10);
+  if (rounded < 1000) return `${rounded} m`;
   return `${(metres / 1000).toLocaleString("fr-FR", { maximumFractionDigits: metres < 10_000 ? 1 : 0 })} km`;
 }
 

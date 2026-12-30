@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PRECISE_FIX, QUICK_FIX, describeLocationFailure, findPosition, shortAgent } from "../lib/geo.ts";
+import { PRECISE_FIX, QUICK_FIX, describeLocationFailure, findPosition, formatDistance, shortAgent } from "../lib/geo.ts";
 
 type Reply = { position: { lat: number } } | { code: number; message: string };
 function fakeGeolocation(...replies: Reply[]) {
@@ -78,4 +78,8 @@ test("the user agent shortens to browser and system", () => {
   assert.equal(shortAgent("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36"), "Chrome Android");
   assert.equal(shortAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0"), "Edge Windows");
   assert.equal(shortAgent("Mozilla/5.0 (Macintosh; Intel Mac OS X 14.6; rv:131.0) Gecko/20100101 Firefox/131.0"), "Firefox macOS");
+});
+
+test("a distance just under a kilometre is written as one kilometre, never as 1000 m", () => {
+  assert.deepEqual([3, 994, 995, 999, 1000, 1449].map(formatDistance), ["10 m", "990 m", "1 km", "1 km", "1 km", "1,4 km"]);
 });

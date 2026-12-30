@@ -1,10 +1,10 @@
-import { ACCOUNT_HEADER } from "./operations.ts";
+import { ACCOUNT_HEADER, onceHeader } from "./operations.ts";
 import { networkFailure, routeFailure } from "./outcome.ts";
 import { type PromoResult, promoResultSchema } from "./promo-models.ts";
 import { type InvitationResult, invitationResultSchema } from "./second-ride.ts";
 
 const post = (url: string, account: string, body: object, timeout: number, send: typeof fetch) =>
-  send(url, { method: "POST", headers: { "Content-Type": "application/json", [ACCOUNT_HEADER]: account }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeout) });
+  send(url, { method: "POST", headers: { "Content-Type": "application/json", [ACCOUNT_HEADER]: account, ...onceHeader() }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeout) });
 
 export async function sendPromoCode(account: string, expectedCost: number, send: typeof fetch = fetch): Promise<PromoResult> {
   const startedAt = Date.now();

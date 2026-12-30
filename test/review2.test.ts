@@ -364,6 +364,8 @@ test("hardening: the CSP allows the app, its fonts, OSM tiles and Vercel, nothin
   assert.ok(directives["connect-src"].includes("'self'"));
   assert.deepEqual(directives["object-src"], ["'none'"]);
   assert.deepEqual(directives["frame-ancestors"], ["'none'"]);
+  assert.ok("upgrade-insecure-requests" in directives);
+  assert.match(source("next.config.ts"), /process\.env\.NODE_ENV === "development" \? \[\] : \["upgrade-insecure-requests"\]/, "Safari would ask the local http server for https");
   assert.doesNotMatch(contentSecurityPolicy, /cyclocity|\*(?!\.)/);
   assert.match(source("next.config.ts"), /\{ key: "Content-Security-Policy", value: contentSecurityPolicy \}/);
   assert.doesNotMatch(directives["script-src"].join(" "), /unsafe-eval/, "production stays without eval");
